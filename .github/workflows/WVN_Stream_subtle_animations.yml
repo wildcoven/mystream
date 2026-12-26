@@ -466,7 +466,7 @@ jobs:
                 typeface = Typeface.DEFAULT_BOLD
               }, 0, u(42), 0, 1f)
               val liveBadge = text(if (live) "●  В ЭФИРЕ" else "●  НЕ В ЭФИРЕ", 17,
-                if (live) accent else Color.parseColor("#EBE8E3")).apply {
+                if (live) DARK else CREAM).apply {
                 background = requireNotNull(getDrawable(if (live) R.drawable.bg_btn_live else R.drawable.bg_btn_offline)).mutate()
                 setPadding(u(16), u(8), u(16), u(8))
               }
@@ -749,19 +749,14 @@ jobs:
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
                 root.put(r, contentWidth(), u(82), 10)
               }
-              root.put(text("+  СОЗДАТЬ СЦЕНУ", 18, DARK).apply {
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                background = requireNotNull(getDrawable(R.drawable.bg_button_primary)).mutate()
-                setOnClickListener {
-                  menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
-                    val cover = listOf("", "Скоро начнём", "Перерыв")[m]
-                    ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
-                      change { it.put(JSONObject().put("name", s).put("cover", cover).put("layers", JSONArray())) }
-                    }
+              root.put(buttonAsset("СОЗДАТЬ СЦЕНУ", R.drawable.ic_layers, R.drawable.bg_btn_add, 84, DARK) {
+                menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
+                  val cover = listOf("", "Скоро начнём", "Перерыв")[m]
+                  ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
+                    change { it.put(JSONObject().put("name", s).put("cover", cover).put("layers", JSONArray())) }
                   }
                 }
-              }, contentWidth(), u(130), 14)
+              }, contentWidth(), u(84), 14)
             }
 
           private var sel = 0
@@ -835,22 +830,18 @@ jobs:
             }
             root.put(view, contentWidth(), u(389), 18)
 
-            root.put(text("+  ДОБАВИТЬ ИСТОЧНИК", 18, DARK).apply {
-              typeface = Typeface.DEFAULT_BOLD
-              background = requireNotNull(getDrawable(R.drawable.bg_button_primary)).mutate()
-              setOnClickListener {
-                menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Часы", "Бегущая строка", "Веб-страница")) {
-                  sel = layers.length()
-                  if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
-                  else if (it == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/gif"), 6)
-                  else if (it == 2) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
-                  else if (it == 3) addLayer("timer", "", 30)
-                  else if (it == 4) addLayer("clock", "", 30)
-                  else if (it == 5) ask("Текст бегущей строки", "WVN Stream") { t -> addLayer("ticker", t, 30) }
-                  else if (it == 6) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
-                }
+            root.put(buttonAsset("ДОБАВИТЬ ИСТОЧНИК", R.drawable.ic_layers, R.drawable.bg_btn_add, 82, DARK) {
+              menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Часы", "Бегущая строка", "Веб-страница")) {
+                sel = layers.length()
+                if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
+                else if (it == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/gif"), 6)
+                else if (it == 2) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
+                else if (it == 3) addLayer("timer", "", 30)
+                else if (it == 4) addLayer("clock", "", 30)
+                else if (it == 5) ask("Текст бегущей строки", "WVN Stream") { t -> addLayer("ticker", t, 30) }
+                else if (it == 6) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
               }
-            }, contentWidth(), u(90), 20)
+            }, contentWidth(), u(82), 20)
 
             if (cur != null) {
               fun slider(name: String, key: String, min: Int, max: Int, def: Int) {
