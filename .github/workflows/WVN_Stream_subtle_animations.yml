@@ -66,7 +66,6 @@ jobs:
           import android.content.Context
           import android.content.Intent
           import android.content.BroadcastReceiver
-          import android.content.Context
           import android.content.IntentFilter
           import android.graphics.*
           import android.graphics.drawable.GradientDrawable
@@ -641,6 +640,9 @@ jobs:
 
           import android.app.*
           import android.content.Intent
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.IntentFilter
           import android.media.projection.MediaProjectionManager
           import android.os.Handler
           import android.os.Looper
@@ -694,7 +696,7 @@ jobs:
               if (!receiverRegistered) {
                 val filter = IntentFilter().apply { addAction("my.stream.TOGGLE_CHAT"); addAction("my.stream.TOGGLE_MIC"); addAction("my.stream.MIC_VOLUME") }
                 if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                else @Suppress("DEPRECATION") registerReceiver(controlReceiver, filter)
+                else registerReceiver(controlReceiver, filter)
                 receiverRegistered = true
               }
               getSystemService(NotificationManager::class.java)
