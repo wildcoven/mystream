@@ -168,6 +168,7 @@ jobs:
             private val undoStack = java.util.ArrayDeque<String>()
             private val redoStack = java.util.ArrayDeque<String>()
             private fun u(v: Int) = v * resources.displayMetrics.widthPixels / 756
+            private fun contentWidth() = (resources.displayMetrics.widthPixels - 2 * u(24)).coerceAtLeast(u(280))
 
             private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(34).toFloat() }
 
@@ -181,7 +182,7 @@ jobs:
             private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
               addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
             private fun LinearLayout.card(h: Int = 68) = row().also {
-              it.background = box(CREAM); it.setPadding(u(32), 0, u(24), 0); put(it, u(692), u(h), 14)
+              it.background = box(CREAM); it.setPadding(u(32), 0, u(24), 0); put(it, contentWidth(), u(h), 14)
             }
             private fun popup(title: String, fill: (LinearLayout, android.app.Dialog) -> Unit) {
               val d = android.app.Dialog(this)
@@ -196,7 +197,7 @@ jobs:
               d.show()
               d.window?.setLayout(u(640), -2)
             }
-            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 25, if (filled) DARK else CREAM).apply {
+            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 21, if (filled) DARK else CREAM).apply {
               // Все кнопки имеют непрозрачную заливку: выбранное состояние светлое,
               // обычное — графитовое с тонкой контрастной обводкой.
               background = GradientDrawable().apply {
@@ -205,7 +206,9 @@ jobs:
                 setStroke(u(1), if (filled) CREAM else Color.parseColor("#596779"))
               }
               isClickable = true
-              setPadding(u(10), 0, u(10), 0)
+              setPadding(u(8), u(4), u(8), u(4))
+              maxLines = 2
+              includeFontPadding = false
               setOnClickListener { click() }
             }
             private fun menu(title: String, items: List<String>, pick: (Int) -> Unit) = popup(title) { c, d ->
@@ -239,9 +242,9 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(60), 0, u(60)) }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(24), u(36), u(24), u(48)); clipChildren = false; clipToPadding = false }
               if (editing >= 0) editor(root) else {
-                root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(90), u(90)) }, u(692), -2)
+                root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(90), u(90)) }, contentWidth(), -2)
                 val tabs = row().apply { background = box(DARK).apply { setStroke(u(2), CREAM) }; setPadding(u(4), u(4), u(4), u(4)) }
                 listOf(R.drawable.ic_play to "PLAY", R.drawable.ic_layers to "СЦЕНЫ", R.drawable.ic_settings to "НАСТРОЙКИ").forEachIndexed { n, t ->
                   val on = n == tab
@@ -256,7 +259,7 @@ jobs:
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackgroundColor(DARK); addView(root); post { scrollTo(0, old) } })
+              setContentView(ScrollView(this).apply { id = 7; setBackgroundColor(DARK); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
