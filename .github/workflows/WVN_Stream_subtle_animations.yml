@@ -309,9 +309,16 @@ jobs:
                 r.put(text((if (prefs.getInt("cur", 0) == n) "● " else "") + name, 30).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
                   setOnClickListener {
-                    menu(name, listOf("Редактировать", "Переименовать", "Удалить")) { m ->
+                    menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Удалить")) { m ->
                       if (m == 0) { editing = n; prefs.edit().putInt("cur", n).apply(); render() }
-                      else if (m == 1) ask("Название", name) { s -> change { it.getJSONObject(n).put("name", s) } }
+                      else if (m == 1) {
+                        change { arr ->
+                          val copy = JSONObject(arr.getJSONObject(n).toString())
+                          copy.put("name", name + " — копия")
+                          arr.put(copy)
+                        }
+                      }
+                      else if (m == 2) ask("Название", name) { s -> change { it.getJSONObject(n).put("name", s) } }
                       else if (a.length() > 1) { prefs.edit().putInt("cur", 0).apply(); change { it.remove(n) } }
                     }
                   }
