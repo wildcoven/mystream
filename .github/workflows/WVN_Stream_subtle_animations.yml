@@ -121,7 +121,7 @@ jobs:
               val value = l.getString("value")
               if (value.length < 2) value else {
                 val text = value + "     "
-                val offset = (sec % text.length).toInt()
+                val offset = (sec % text.length.toLong()).toInt()
                 text.substring(offset) + text.substring(0, offset)
               }
             }
