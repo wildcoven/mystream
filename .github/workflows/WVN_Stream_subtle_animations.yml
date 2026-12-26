@@ -196,8 +196,16 @@ jobs:
               d.show()
               d.window?.setLayout(u(640), -2)
             }
-            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 28, if (filled) CREAM else DARK).apply {
-              background = box(if (filled) DARK else Color.TRANSPARENT).apply { setStroke(u(2), DARK) }
+            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 25, if (filled) DARK else CREAM).apply {
+              // Все кнопки имеют непрозрачную заливку: выбранное состояние светлое,
+              // обычное — графитовое с тонкой контрастной обводкой.
+              background = GradientDrawable().apply {
+                cornerRadius = u(24).toFloat()
+                setColor(if (filled) CREAM else Color.parseColor("#354253"))
+                setStroke(u(1), if (filled) CREAM else Color.parseColor("#596779"))
+              }
+              isClickable = true
+              setPadding(u(10), 0, u(10), 0)
               setOnClickListener { click() }
             }
             private fun menu(title: String, items: List<String>, pick: (Int) -> Unit) = popup(title) { c, d ->
@@ -277,7 +285,15 @@ jobs:
             private fun play(root: LinearLayout) {
               fun small(t: String, size: Int = 20) = text(t, size, DARK)
               fun action(t: String, click: () -> Unit) {
-                root.put(text(t, 22).apply { background = box(CREAM); setOnClickListener { click() } }, u(692), u(76), 10)
+                root.put(text(t, 21, CREAM).apply {
+                  background = GradientDrawable().apply {
+                    cornerRadius = u(24).toFloat()
+                    setColor(Color.parseColor("#354253"))
+                    setStroke(u(1), Color.parseColor("#596779"))
+                  }
+                  isClickable = true
+                  setOnClickListener { click() }
+                }, u(692), u(76), 10)
               }
               val live = StreamService.running
               val status = LinearLayout(this).apply {
@@ -408,8 +424,14 @@ jobs:
                   }.show()
               }
 
-              root.put(text(if (live) "((●))   ОСТАНОВИТЬ ЭФИР" else "((●))   НАЧАТЬ ЭФИР", 32).apply {
-                background = box(CREAM)
+              root.put(text(if (live) "■   ОСТАНОВИТЬ ЭФИР" else "●   НАЧАТЬ ЭФИР", 28,
+                if (live) CREAM else Color.parseColor("#10251C")).apply {
+                background = GradientDrawable().apply {
+                  cornerRadius = u(28).toFloat()
+                  setColor(if (live) Color.parseColor("#8E3540") else Color.parseColor("#A9E8C4"))
+                  setStroke(u(1), if (live) Color.parseColor("#B95762") else Color.parseColor("#C7F5D9"))
+                }
+                isClickable = true
                 setOnClickListener {
                   if (live) { stopService(Intent(context, StreamService::class.java)); render() }
                   else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", Toast.LENGTH_LONG).show()
