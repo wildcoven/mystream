@@ -351,12 +351,11 @@ jobs:
                   letterSpacing = 0.18f
                 }, -1, u(20), 2)
                 header.put(brand, 0, u(58), 0, 1f)
-                val state = text(if (StreamService.running) "● LIVE" else "● READY", 13, if (StreamService.running) DARK else CREAM).apply {
-                  background = requireNotNull(getDrawable(if (StreamService.running) R.drawable.bg_btn_live else R.drawable.bg_btn_offline)).mutate()
-                  setPadding(u(14), u(9), u(14), u(9))
-                  typeface = Typeface.DEFAULT_BOLD
+                val state = icon(if (StreamService.running) R.drawable.btn_live else R.drawable.btn_offline).apply {
+                  scaleType = ImageView.ScaleType.FIT_CENTER
+                  contentDescription = if (StreamService.running) "LIVE" else "OFFLINE"
                 }
-                header.put(state, -2, u(38))
+                header.put(state, u(110), u(48))
                 page.put(header, contentWidth(), u(66))
                 val scroll = ScrollView(this).apply {
                   id = 7
@@ -481,12 +480,11 @@ jobs:
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 typeface = Typeface.DEFAULT_BOLD
               }, 0, u(42), 0, 1f)
-              val liveBadge = text(if (live) "●  В ЭФИРЕ" else "●  НЕ В ЭФИРЕ", 17,
-                if (live) DARK else CREAM).apply {
-                background = requireNotNull(getDrawable(if (live) R.drawable.bg_btn_live else R.drawable.bg_btn_offline)).mutate()
-                setPadding(u(16), u(8), u(16), u(8))
+              val liveBadge = icon(if (live) R.drawable.btn_live else R.drawable.btn_offline).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = if (live) "LIVE" else "OFFLINE"
               }
-              statusTop.put(liveBadge, -2, u(44))
+              statusTop.put(liveBadge, u(110), u(44))
               status.put(statusTop, -1, u(48))
               val elapsed = if (live && StreamService.startedAt > 0L) ((System.currentTimeMillis() - StreamService.startedAt) / 1000L) else 0L
               status.put(text("ВРЕМЯ В ЭФИРЕ", 16, mutedText).apply {
@@ -764,7 +762,7 @@ jobs:
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
                 root.put(r, contentWidth(), u(82), 10)
               }
-              root.put(imageButton(R.drawable.btn_add, "Создать сцену", 84) {
+              root.put(imageButton(R.drawable.btn_scenes, "Создать сцену", 84) {
                 menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                   val cover = listOf("", "Скоро начнём", "Перерыв")[m]
                   ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
