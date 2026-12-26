@@ -815,6 +815,12 @@ jobs:
             private var muted = false
             private var kbps = 0L
             private var target = 0
+            private var activeBitrate = 0
+            private var weakSamples = 0
+            private var strongSamples = 0
+            private var lastAdaptAt = 0L
+            private var reconnectAttempts = 0
+            private var streamEndpoint = ""
             private var recordFile: File? = null
             private val recordListener = object : RecordController.Listener {
               override fun onStatusChange(status: RecordController.Status) {
@@ -879,7 +885,12 @@ jobs:
                 s.changeAudioSource(audio)
                 this.audio = audio
                 target = bitrate / 1000
+                activeBitrate = bitrate
                 targetKbps = target
+                streamEndpoint = p.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().trim().trimEnd('/') + "/" + p.getString("key", "").orEmpty().trim()
+                reconnectAttempts = 0
+                weakSamples = 0
+                strongSamples = 0
                 streamEndpoint = p.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().trim().trimEnd('/') + "/" + p.getString("key", "").orEmpty().trim()
                 reconnectAttempts = 0
                 activeBitrate = bitrate
@@ -903,8 +914,22 @@ jobs:
                 val start = System.currentTimeMillis()
                 handler.post(object : Runnable {
                   var last = ""
+                  var lastDeviceCheck = 0L
+                  var hotWarned = false
+                  var batteryWarned = false
                   override fun run() {
                     val p2 = getSharedPreferences("s", MODE_PRIVATE)
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastDeviceCheck > 10000L) {
+                      lastDeviceCheck = nowMs
+                      val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                      val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+                      val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
+                      if (temp >= 430 && !hotWarned) { hotWarned = true; say("Телефон перегревается. Снизьте нагрузку или завершите эфир.") }
+                      if (temp in 1..399) hotWarned = false
+                      if (level <= 15 && !batteryWarned) { batteryWarned = true; say("Заряд телефона ниже 15%.") }
+                      if (level > 18) batteryWarned = false
+                    }
                     val sec = (System.currentTimeMillis() - start) / 1000
                     val now = "" + p2.getString("scenes", "") + p2.getInt("cur", 0) + (System.currentTimeMillis() / 100L)
                     if (now != last) {
@@ -943,7 +968,32 @@ jobs:
               stream = null
             }
 
-            override fun onNewBitrate(bitrate: Long) { kbps = bitrate / 1000; currentKbps = kbps }
+            override fun onNewBitrate(bitrate: Long) {
+              kbps = bitrate / 1000
+              currentKbps = kbps
+              val p = getSharedPreferences("s", MODE_PRIVATE)
+              if (!p.getBoolean("autoBitrate", true) || target <= 0 || stream?.isStreaming != true) return
+              val now = System.currentTimeMillis()
+              if (now - lastAdaptAt < 5000L) return
+              if (kbps in 1 until (activeBitrate / 1000L * 65L / 100L)) {
+                weakSamples++; strongSamples = 0
+              } else if (kbps >= activeBitrate / 1000L * 90L / 100L) {
+                strongSamples++; weakSamples = 0
+              } else { weakSamples = 0; strongSamples = 0 }
+              if (weakSamples >= 3) {
+                val next = (activeBitrate * 85 / 100).coerceAtLeast(500000)
+                if (next < activeBitrate) {
+                  activeBitrate = next
+                  stream?.setVideoBitrateOnFly(next)
+                  say("Слабая сеть: битрейт снижен до " + (next / 1000) + " кбит/с")
+                }
+                weakSamples = 0; lastAdaptAt = now
+              } else if (strongSamples >= 8) {
+                val next = (activeBitrate * 105 / 100).coerceAtMost(target * 1000)
+                if (next > activeBitrate) { activeBitrate = next; stream?.setVideoBitrateOnFly(next) }
+                strongSamples = 0; lastAdaptAt = now
+              }
+            }
 
             private fun window(x0: Int, y0: Int, flags: Int = 0) = WindowManager.LayoutParams(-2, -2,
               WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or flags, PixelFormat.TRANSLUCENT)
@@ -1068,10 +1118,29 @@ jobs:
             }
 
             override fun onConnectionStarted(url: String) {}
-            override fun onConnectionSuccess() = say("Вы в эфире")
-            override fun onConnectionFailed(reason: String) { say("Не удалось подключиться: $reason"); stopSelf() }
-            override fun onDisconnect() = say("Эфир завершён")
-            override fun onAuthError() = say("Неверный ключ трансляции")
+            override fun onConnectionSuccess() { reconnectAttempts = 0; say("Вы в эфире") }
+            override fun onConnectionFailed(reason: String) {
+              if (!running || stream == null) return
+              if (reconnectAttempts >= 5) { say("Не удалось восстановить соединение. Эфир остановлен."); stopSelf(); return }
+              val delays = longArrayOf(2, 4, 8, 16, 30)
+              val wait = delays[reconnectAttempts.coerceIn(delays.indices)]
+              reconnectAttempts++
+              say("Связь потеряна. Повторное подключение через " + wait + " сек. (" + reconnectAttempts + "/5)")
+              handler.postDelayed({
+                val current = stream
+                if (running && current != null) {
+                  try {
+                    if (current.isStreaming) current.stopStream()
+                    current.startStream(streamEndpoint)
+                  } catch (e: Exception) {
+                    say("Ошибка переподключения: " + e.message)
+                    onConnectionFailed(e.message ?: "ошибка")
+                  }
+                }
+              }, wait * 1000L)
+            }
+            override fun onDisconnect() { if (running) onConnectionFailed("Соединение разорвано") else say("Эфир завершён") }
+            override fun onAuthError() { say("Неверный ключ трансляции"); stopSelf() }
             override fun onAuthSuccess() {}
           }
           EOF
