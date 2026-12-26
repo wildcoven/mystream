@@ -65,6 +65,9 @@ jobs:
           import android.app.AlertDialog
           import android.content.Context
           import android.content.Intent
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.IntentFilter
           import android.graphics.*
           import android.graphics.drawable.GradientDrawable
           import android.media.projection.MediaProjectionManager
@@ -611,7 +614,7 @@ jobs:
             }
             override fun onActivityResult(c: Int, result: Int, data: Intent?) {
               if (result != RESULT_OK || data == null) return
-              if (c == 2) startForegroundService(Intent(this, StreamService::class.java).putExtra("data", data).putExtra("code", result))
+              if (c == 2) { startForegroundService(Intent(this, StreamService::class.java).putExtra("data", data).putExtra("code", result)); window.decorView.postDelayed({ render() }, 600) }
               if ((c == 3 || c == 6) && editing >= 0) {
                 val f = File(filesDir, (if (c == 6) "gif" else "img") + System.currentTimeMillis() + (if (c == 6) ".gif" else ".img"))
                 contentResolver.openInputStream(data.data!!)?.use { i -> f.outputStream().use { i.copyTo(it) } }
@@ -669,11 +672,31 @@ jobs:
             private var kbps = 0L
             private var target = 0
             private val wm by lazy { getSystemService(WindowManager::class.java) }
+            private var receiverRegistered = false
+            private val controlReceiver = object : BroadcastReceiver() {
+              override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                  "my.stream.TOGGLE_CHAT" -> toggleChat()
+                  "my.stream.TOGGLE_MIC" -> {
+                    muted = !muted
+                    audio?.microphoneVolume = if (muted) 0f else getSharedPreferences("s", MODE_PRIVATE).getInt("mic", 80) / 100f
+                    say(if (muted) "Микрофон выключен" else "Микрофон включён")
+                  }
+                  "my.stream.MIC_VOLUME" -> audio?.microphoneVolume = (intent.getIntExtra("value", 80).coerceIn(0, 100) / 100f).let { if (muted) 0f else it }
+                }
+              }
+            }
 
             override fun onBind(i: Intent?) = null
 
             override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
               if (i == null || stream != null) return START_NOT_STICKY
+              if (!receiverRegistered) {
+                val filter = IntentFilter().apply { addAction("my.stream.TOGGLE_CHAT"); addAction("my.stream.TOGGLE_MIC"); addAction("my.stream.MIC_VOLUME") }
+                if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                else @Suppress("DEPRECATION") registerReceiver(controlReceiver, filter)
+                receiverRegistered = true
+              }
               getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel("live", "Эфир", NotificationManager.IMPORTANCE_LOW))
               startForeground(1, Notification.Builder(this, "live")
@@ -746,6 +769,7 @@ jobs:
               }
               running = false
               startedAt = 0L
+              if (receiverRegistered) { unregisterReceiver(controlReceiver); receiverRegistered = false }
               listOfNotNull<View>(button, panel, chat).forEach { wm.removeView(it) }
               button = null; panel = null; chat = null
               socket?.close()
