@@ -1,0 +1,299 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi
+          unzip -o -j WVN_Stream_UI_Assets.zip '*.png' -d app/src/main/res/drawable-nodpi
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+            id 'com.android.application' version '8.13.0' apply false
+            id 'org.jetbrains.kotlin.android' version '2.2.20' apply false
+          }
+          EOF
+          echo 'android.useAndroidX=true' > gradle.properties
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+          android {
+            namespace 'my.stream'
+            compileSdk 36
+            defaultConfig { applicationId 'my.stream'; minSdk 29; targetSdk 35; versionCode 3; versionName '1.2' }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <application android:label="WVN Stream" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".StreamService" android:foregroundServiceType="mediaProjection|microphone"/>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/my/stream/MainActivity.kt <<'EOF'
+          package my.stream
+
+          import android.Manifest
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.media.projection.MediaProjectionManager
+          import android.net.Uri
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.text.InputType
+          import android.view.Gravity
+          import android.view.View
+          import android.widget.*
+
+          const val TELEGRAM = "" // ссылка на канал
+
+          class MainActivity : Activity() {
+            private val prefs by lazy { getSharedPreferences("s", MODE_PRIVATE) }
+            private val green = Color.parseColor("#2BE57A")
+            private val ui = Handler(Looper.getMainLooper())
+            private lateinit var main: ImageView
+            private val tick = object : Runnable {
+              override fun run() {
+                main.setImageResource(if (StreamService.running) R.drawable.btn_stop else R.drawable.btn_start)
+                ui.postDelayed(this, 500)
+              }
+            }
+            // размеры как в макете шириной 1080
+            private fun u(v: Int) = v * resources.displayMetrics.widthPixels / 1080
+
+            private fun text(t: String, px: Int = 34, color: Int = Color.WHITE) = TextView(this).apply {
+              text = t; setTextColor(color); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER_VERTICAL
+            }
+            private fun image(id: Int) = ImageView(this).apply { setImageResource(id); scaleType = ImageView.ScaleType.FIT_CENTER }
+            private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0) =
+              addView(v, LinearLayout.LayoutParams(w, h).apply { topMargin = u(top); gravity = Gravity.CENTER })
+            private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+            private fun LinearLayout.card(icon: Int) = LinearLayout(context).also {
+              it.setBackgroundResource(R.drawable.card); it.gravity = Gravity.CENTER_VERTICAL
+              it.setPadding(u(45), 0, u(35), 0)
+              it.put(image(icon), u(58), u(58))
+              put(it, u(990), u(110), 18)
+            }
+
+            private fun LinearLayout.choice(icon: Int, name: String, key: String, items: List<String>, def: Int) {
+              val row = card(icon)
+              row.put(text("    $name"), 0, -1)
+              (row.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight = 1f
+              val value = text(items[prefs.getInt(key, def)] + "   ›")
+              row.put(value, -2, -1)
+              row.setOnClickListener {
+                AlertDialog.Builder(context).setTitle(name).setItems(items.toTypedArray()) { _, n ->
+                  prefs.edit().putInt(key, n).apply(); value.text = items[n] + "   ›"
+                }.show()
+              }
+            }
+
+            private fun LinearLayout.volume(icon: Int, name: String, key: String) {
+              val row = card(icon)
+              val percent = text("${prefs.getInt(key, 80)}%", 30)
+              row.put(text("    $name", 30), u(390), -1)
+              row.put(SeekBar(context).apply {
+                progress = prefs.getInt(key, 80)
+                progressDrawable.setTint(green); thumb.setTint(green)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                  override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) {
+                    percent.text = "$p%"; prefs.edit().putInt(key, p).apply()
+                  }
+                  override fun onStartTrackingTouch(s: SeekBar) {}
+                  override fun onStopTrackingTouch(s: SeekBar) {}
+                })
+              }, u(380), -2)
+              row.put(percent, -2, -1)
+            }
+
+            override fun onCreate(b: Bundle?) {
+              super.onCreate(b)
+              val play = column()
+              val settings = column().apply { visibility = View.GONE }
+              val tabs = LinearLayout(this).apply { setBackgroundResource(R.drawable.tabs) }
+              fun tab(icon: Int, name: String, page: View?) {
+                val t = column().apply { gravity = Gravity.CENTER }
+                t.put(image(icon), u(if (page == null) 110 else 56), u(if (page == null) 110 else 56))
+                if (page != null) {
+                  t.put(text(name, 28), -2, -2, 8)
+                  t.setOnClickListener {
+                    play.visibility = View.GONE; settings.visibility = View.GONE; page.visibility = View.VISIBLE
+                  }
+                }
+                tabs.addView(t, LinearLayout.LayoutParams(0, -1, 1f))
+              }
+              tab(R.drawable.ic_play, "PLAY", play)
+              tab(R.drawable.logo_w, "", null)
+              tab(R.drawable.ic_settings, "НАСТРОЙКИ", settings)
+
+              main = image(R.drawable.btn_start)
+              main.setOnClickListener {
+                if (StreamService.running) stopService(Intent(this, StreamService::class.java))
+                else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this, "Введите ключ трансляции", Toast.LENGTH_SHORT).show()
+                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
+              }
+              play.put(main, u(1020), u(240), 50)
+              play.put(text("НАСТРОЙКИ", 34, Color.GRAY), -2, -2, 10)
+              play.choice(R.drawable.ic_quality, "Качество", "q", listOf("480p", "720p", "1080p"), 1)
+              play.choice(R.drawable.ic_fps, "FPS", "f", listOf("30", "60"), 0)
+              play.choice(R.drawable.ic_delay, "Задержка эфира", "d", listOf("0 сек", "5 сек", "10 сек", "30 сек", "60 сек"), 0)
+              play.choice(R.drawable.ic_bitrate, "Битрейт, кбит/с", "br", listOf("1500", "2500", "3500", "4500", "6000"), 1)
+              play.volume(R.drawable.ic_mic, "Громкость микрофона", "mic")
+              play.volume(R.drawable.ic_volume, "Громкость игры", "game")
+              play.card(R.drawable.ic_key).put(EditText(this).apply {
+                hint = "  КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
+                setTextSize(0, u(34).toFloat()); background = null
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setText(prefs.getString("key", ""))
+                addTextChangedListener(object : android.text.TextWatcher {
+                  override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("key", s.toString().trim()).apply() }
+                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+                  override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+                })
+              }, u(850), -2)
+
+              settings.put(text("Версия приложения: 1.2"), -2, -2, 80)
+              settings.put(Button(this).apply {
+                text = "Наш Телеграм-канал"
+                setOnClickListener {
+                  if (TELEGRAM.isEmpty()) Toast.makeText(context, "Скоро", Toast.LENGTH_SHORT).show()
+                  else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM)))
+                }
+              }, u(800), -2, 40)
+
+              val root = column().apply { setPadding(0, u(80), 0, u(40)) }
+              root.put(tabs, u(920), u(150))
+              root.put(play, -1, -2); root.put(settings, -1, -2)
+              setContentView(ScrollView(this).apply {
+                isFillViewport = true; addView(root)
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                  intArrayOf(Color.parseColor("#020F09"), Color.parseColor("#020F09"), Color.parseColor("#0C3D22")))
+              })
+            }
+
+            override fun onResume() { super.onResume(); tick.run() }
+            override fun onPause() { super.onPause(); ui.removeCallbacks(tick) }
+
+            override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+              if (r.firstOrNull() != 0) return
+              startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 2)
+            }
+
+            override fun onActivityResult(c: Int, result: Int, data: Intent?) {
+              if (result == RESULT_OK && data != null)
+                startForegroundService(Intent(this, StreamService::class.java).putExtra("data", data).putExtra("code", result))
+            }
+          }
+          EOF
+          cat > app/src/main/java/my/stream/StreamService.kt <<'EOF'
+          package my.stream
+
+          import android.app.*
+          import android.content.Intent
+          import android.media.projection.MediaProjectionManager
+          import android.os.Handler
+          import android.os.Looper
+          import android.widget.Toast
+          import com.pedro.common.ConnectChecker
+          import com.pedro.encoder.input.sources.audio.MicrophoneSource
+          import com.pedro.encoder.input.sources.audio.MixAudioSource
+          import com.pedro.encoder.input.sources.video.NoVideoSource
+          import com.pedro.encoder.input.sources.video.ScreenSource
+          import com.pedro.library.generic.GenericStream
+
+          class StreamService : Service(), ConnectChecker {
+            companion object { var running = false }
+            private var stream: GenericStream? = null
+
+            override fun onBind(i: Intent?) = null
+
+            override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+              if (i == null || stream != null) return START_NOT_STICKY
+              getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel("live", "Эфир", NotificationManager.IMPORTANCE_LOW))
+              startForeground(1, Notification.Builder(this, "live")
+                .setSmallIcon(android.R.drawable.presence_video_online).setContentTitle("Идёт трансляция").build())
+              try {
+                val p = getSharedPreferences("s", MODE_PRIVATE)
+                @Suppress("DEPRECATION")
+                val data = i.getParcelableExtra<Intent>("data")!!
+                val projection = getSystemService(MediaProjectionManager::class.java)
+                  .getMediaProjection(i.getIntExtra("code", 0), data)!!
+                val s = GenericStream(baseContext, this, NoVideoSource(), MicrophoneSource())
+                stream = s
+                val (w, h) = listOf(854 to 480, 1280 to 720, 1920 to 1080)[p.getInt("q", 1)]
+                val fps = listOf(30, 60)[p.getInt("f", 0)]
+                val bitrate = listOf(1500, 2500, 3500, 4500, 6000)[p.getInt("br", 1)] * 1000
+                if (!(s.prepareVideo(w, h, bitrate, fps = fps) && s.prepareAudio(44100, true, 128000))) {
+                  say("Телефон не поддерживает эти настройки"); stopSelf(); return START_NOT_STICKY
+                }
+                s.getGlInterface().setForceRender(true, fps)
+                s.changeVideoSource(ScreenSource(applicationContext, projection))
+                val audio = MixAudioSource(projection)
+                s.changeAudioSource(audio)
+                audio.microphoneVolume = p.getInt("mic", 80) / 100f
+                audio.internalVolume = p.getInt("game", 80) / 100f
+                val delay = listOf(0, 5, 10, 30, 60)[p.getInt("d", 0)]
+                if (delay > 0) {
+                  s.getStreamClient().resizeCache((delay + 5) * (fps + 50))
+                  s.getStreamClient().setDelay(delay * 1000L)
+                }
+                s.startStream("rtmp://live.twitch.tv/app/" + p.getString("key", ""))
+                running = true
+              } catch (e: Exception) { say("Ошибка: " + e.message); stopSelf() }
+              return START_NOT_STICKY
+            }
+
+            override fun onDestroy() {
+              running = false
+              stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
+              stream = null
+            }
+
+            private fun say(t: String) {
+              Handler(Looper.getMainLooper()).post { Toast.makeText(applicationContext, t, Toast.LENGTH_LONG).show() }
+            }
+
+            override fun onConnectionStarted(url: String) {}
+            override fun onConnectionSuccess() = say("Вы в эфире")
+            override fun onConnectionFailed(reason: String) { say("Не удалось подключиться: $reason"); stopSelf() }
+            override fun onDisconnect() = say("Эфир завершён")
+            override fun onAuthError() = say("Неверный ключ трансляции")
+            override fun onAuthSuccess() {}
+          }
+          EOF
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
