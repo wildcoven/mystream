@@ -275,7 +275,7 @@ jobs:
             }
 
             private fun settings(root: LinearLayout) {
-              fun item(t: String, click: () -> Unit) = root.put(text(t, 28).apply { background = box(CREAM); setOnClickListener { click() } }, u(692), u(90), 30)
+              fun item(t: String, click: () -> Unit) = root.put(text(t, 28).apply { background = box(CREAM); setOnClickListener { click() } }, contentWidth(), u(90), 30)
               item(if (android.provider.Settings.canDrawOverlays(this)) "Кнопка поверх игры: разрешена" else "Разрешить кнопку поверх игры") {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
               }
@@ -296,7 +296,7 @@ jobs:
                   }
                   isClickable = true
                   setOnClickListener { click() }
-                }, u(692), u(76), 10)
+                }, contentWidth(), u(76), 10)
               }
               val live = StreamService.running
               val panelBg = Color.parseColor("#1B2532")
@@ -372,16 +372,16 @@ jobs:
                 }
                 timerLabel.post(ticker)
               }
-              root.put(status, u(692), -2, 28)
+              root.put(status, contentWidth(), -2, 28)
 
-              root.put(text("БЫСТРЫЕ ДЕЙСТВИЯ", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 22)
+              root.put(text("БЫСТРЫЕ ДЕЙСТВИЯ", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 22)
               val quick = row()
               quick.put(pill("Сцены", false) { tab = 1; render() }, 0, u(72), 0, 1f)
               quick.put(pill("Чат", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
               quick.put(pill("Микрофон", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
-              root.put(quick, u(692), u(82), 8)
+              root.put(quick, contentWidth(), u(82), 8)
 
-              root.put(text("ПРОФИЛЬ ЭФИРА", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 18)
+              root.put(text("ПРОФИЛЬ ЭФИРА", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 18)
               val profiles = row()
               listOf("Качество", "Баланс", "Производительность").forEachIndexed { index, name ->
                 profiles.put(pill(name, prefs.getString("profile", "Баланс") == name) {
@@ -394,9 +394,9 @@ jobs:
                   render()
                 }, 0, u(72), 0, 1f)
               }
-              root.put(profiles, u(692), u(82), 8)
+              root.put(profiles, contentWidth(), u(82), 8)
 
-              root.put(text("НАСТРОЙКИ ТРАНСЛЯЦИИ", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 18)
+              root.put(text("НАСТРОЙКИ ТРАНСЛЯЦИИ", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 18)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
                 val r = root.card()
                 r.put(icon(ic), u(40), u(40))
@@ -477,7 +477,7 @@ jobs:
                   else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", Toast.LENGTH_LONG).show()
                   else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
                 }
-              }, u(692), u(108), 24)
+              }, contentWidth(), u(108), 24)
             }
 
             private fun list(root: LinearLayout) {
@@ -485,7 +485,7 @@ jobs:
               val tools = row()
               tools.put(pill("Экспорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "wvn_scenes.json"), 4) }, 0, u(76), 10, 1f)
               tools.put(pill("Импорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json"), 5) }, 0, u(76), 10, 1f)
-              root.put(tools, u(692), u(86), 10)
+              root.put(tools, contentWidth(), u(86), 10)
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
@@ -519,7 +519,7 @@ jobs:
                     }
                   }
                 }
-              }, u(692), u(130), 14)
+              }, contentWidth(), u(130), 14)
             }
 
           private var sel = 0
@@ -538,7 +538,7 @@ jobs:
             toolbar.put(text("←  " + scene.getString("name"), 30, CREAM).apply { gravity = Gravity.START; setOnClickListener { editing = -1; render() } }, 0, u(72), 0, 1f)
             toolbar.put(pill("↶", false) { if (undoStack.isNotEmpty()) { redoStack.addLast(prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"); prefs.edit().putString("scenes", undoStack.removeLast()).apply(); render() } }, u(72), u(72))
             toolbar.put(pill("↷", false) { if (redoStack.isNotEmpty()) { undoStack.addLast(prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"); prefs.edit().putString("scenes", redoStack.removeLast()).apply(); render() } }, u(72), u(72))
-            root.put(toolbar, u(692), u(78))
+            root.put(toolbar, contentWidth(), u(78))
 
             val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(Color.TRANSPARENT).apply { setStroke(u(2), CREAM) } }
             fun draw() {
@@ -586,7 +586,7 @@ jobs:
                 override fun run() { if (view.isAttachedToWindow) { draw(); view.postDelayed(this, 100) } }
               }, 100)
             }
-            root.put(view, u(692), u(389), 30)
+            root.put(view, contentWidth(), u(389), 30)
 
             root.put(text("+  Добавить источник", 28).apply {
               background = box(CREAM)
@@ -600,7 +600,7 @@ jobs:
                   else if (it == 4) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
                 }
               }
-            }, u(692), u(90), 20)
+            }, contentWidth(), u(90), 20)
 
             if (cur != null) {
               fun slider(name: String, key: String, min: Int, max: Int, def: Int) {
@@ -619,7 +619,7 @@ jobs:
                   })
                 }, 0, -2, 0, 1f)
                 r.put(value, u(80), -2)
-                root.put(r, u(692), u(70), 10)
+                root.put(r, contentWidth(), u(70), 10)
               }
               slider("Размер", "size", 5, 100, 30)
               val pos = row()
@@ -628,7 +628,7 @@ jobs:
                   background = box(CREAM); setOnClickListener { cur.put("x", p.first).put("y", p.second); save(); draw() }
                 }, LinearLayout.LayoutParams(0, u(72), 1f).apply { setMargins(u(5), 0, u(5), 0) })
               }
-              root.put(pos, u(692), -2, 10)
+              root.put(pos, contentWidth(), -2, 10)
               slider("Прозрачность", "alpha", 0, 100, 100)
               slider("Поворот", "rot", -180, 180, 0)
               root.put(text("Слои", 26, CREAM), -2, -2, 20)
