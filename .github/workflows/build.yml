@@ -1,0 +1,187 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/my/stream
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+            id 'com.android.application' version '8.13.0' apply false
+            id 'org.jetbrains.kotlin.android' version '2.2.20' apply false
+          }
+          EOF
+          echo 'android.useAndroidX=true' > gradle.properties
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+          android {
+            namespace 'my.stream'
+            compileSdk 36
+            defaultConfig { applicationId 'my.stream'; minSdk 29; targetSdk 35; versionCode 1; versionName '1.0' }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <application android:label="My Stream" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".StreamService" android:foregroundServiceType="mediaProjection|microphone"/>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/my/stream/MainActivity.kt <<'EOF'
+          package my.stream
+
+          import android.Manifest
+          import android.app.Activity
+          import android.content.Intent
+          import android.media.projection.MediaProjectionManager
+          import android.os.Bundle
+          import android.text.InputType
+          import android.widget.*
+
+          class MainActivity : Activity() {
+            private lateinit var key: EditText
+            private lateinit var quality: Spinner
+            private lateinit var fps: Spinner
+            private lateinit var bitrate: EditText
+
+            override fun onCreate(b: Bundle?) {
+              super.onCreate(b)
+              val prefs = getSharedPreferences("s", MODE_PRIVATE)
+              val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 96, 48, 48) }
+              fun label(t: String) = box.addView(TextView(this).apply { text = t })
+              fun spinner(items: List<String>, sel: Int) = Spinner(this).apply {
+                adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, items)
+                setSelection(sel); box.addView(this)
+              }
+              label("Ключ трансляции Twitch")
+              key = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setText(prefs.getString("key", "")); box.addView(this)
+              }
+              label("Качество"); quality = spinner(listOf("480p", "720p", "1080p"), 1)
+              label("FPS"); fps = spinner(listOf("30", "60"), 0)
+              label("Битрейт, кбит/с")
+              bitrate = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText("3500"); box.addView(this) }
+              box.addView(Button(this).apply { text = "Начать эфир"; setOnClickListener {
+                prefs.edit().putString("key", key.text.toString().trim()).apply()
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
+              } })
+              box.addView(Button(this).apply { text = "Остановить"; setOnClickListener {
+                stopService(Intent(context, StreamService::class.java))
+              } })
+              setContentView(ScrollView(this).apply { addView(box) })
+            }
+
+            override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+              if (r.firstOrNull() != 0) return
+              val m = getSystemService(MediaProjectionManager::class.java)
+              startActivityForResult(m.createScreenCaptureIntent(), 2)
+            }
+
+            override fun onActivityResult(c: Int, result: Int, data: Intent?) {
+              if (result != RESULT_OK || data == null) return
+              val (w, h) = listOf(854 to 480, 1280 to 720, 1920 to 1080)[quality.selectedItemPosition]
+              startForegroundService(Intent(this, StreamService::class.java)
+                .putExtra("data", data).putExtra("code", result)
+                .putExtra("key", key.text.toString().trim())
+                .putExtra("w", w).putExtra("h", h)
+                .putExtra("fps", fps.selectedItem.toString().toInt())
+                .putExtra("br", (bitrate.text.toString().toIntOrNull() ?: 3500).coerceIn(500, 6000) * 1000))
+            }
+          }
+          EOF
+          cat > app/src/main/java/my/stream/StreamService.kt <<'EOF'
+          package my.stream
+
+          import android.app.*
+          import android.content.Intent
+          import android.media.projection.MediaProjectionManager
+          import android.os.Handler
+          import android.os.Looper
+          import android.widget.Toast
+          import com.pedro.common.ConnectChecker
+          import com.pedro.encoder.input.sources.audio.MicrophoneSource
+          import com.pedro.encoder.input.sources.audio.MixAudioSource
+          import com.pedro.encoder.input.sources.video.NoVideoSource
+          import com.pedro.encoder.input.sources.video.ScreenSource
+          import com.pedro.library.generic.GenericStream
+
+          class StreamService : Service(), ConnectChecker {
+            private var stream: GenericStream? = null
+
+            override fun onBind(i: Intent?) = null
+
+            override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+              if (i == null || stream != null) return START_NOT_STICKY
+              getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel("live", "Эфир", NotificationManager.IMPORTANCE_LOW))
+              startForeground(1, Notification.Builder(this, "live")
+                .setSmallIcon(android.R.drawable.presence_video_online)
+                .setContentTitle("Идёт трансляция").build())
+              try {
+                @Suppress("DEPRECATION")
+                val data = i.getParcelableExtra<Intent>("data")!!
+                val projection = getSystemService(MediaProjectionManager::class.java)
+                  .getMediaProjection(i.getIntExtra("code", 0), data)!!
+                val s = GenericStream(baseContext, this, NoVideoSource(), MicrophoneSource())
+                stream = s
+                val fps = i.getIntExtra("fps", 30)
+                val ok = s.prepareVideo(i.getIntExtra("w", 1280), i.getIntExtra("h", 720), i.getIntExtra("br", 3500000), fps = fps) &&
+                  s.prepareAudio(44100, true, 128000)
+                if (!ok) { say("Телефон не поддерживает эти настройки"); stopSelf(); return START_NOT_STICKY }
+                s.getGlInterface().setForceRender(true, fps)
+                s.changeVideoSource(ScreenSource(applicationContext, projection))
+                s.changeAudioSource(MixAudioSource(projection))
+                s.startStream("rtmp://live.twitch.tv/app/" + i.getStringExtra("key"))
+              } catch (e: Exception) { say("Ошибка: " + e.message); stopSelf() }
+              return START_NOT_STICKY
+            }
+
+            override fun onDestroy() {
+              stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
+              stream = null
+            }
+
+            private fun say(t: String) {
+              Handler(Looper.getMainLooper()).post { Toast.makeText(applicationContext, t, Toast.LENGTH_LONG).show() }
+            }
+
+            override fun onConnectionStarted(url: String) {}
+            override fun onConnectionSuccess() = say("Вы в эфире")
+            override fun onConnectionFailed(reason: String) { say("Не удалось подключиться: $reason"); stopSelf() }
+            override fun onDisconnect() = say("Эфир завершён")
+            override fun onAuthError() = say("Неверный ключ трансляции")
+            override fun onAuthSuccess() {}
+          }
+          EOF
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
