@@ -653,8 +653,16 @@ jobs:
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
-                val r = root.card(130)
-                r.put(text((if (prefs.getInt("cur", 0) == n) "● " else "") + name, 30).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                val r = row().apply {
+                  background = glassSurface()
+                  setPadding(u(22), u(12), u(16), u(12))
+                  isClickable = true
+                  isFocusable = true
+                }
+                val marker = text(if (prefs.getInt("cur", 0) == n) "●" else "○", 22,
+                  if (prefs.getInt("cur", 0) == n) Color.parseColor("#A9E8C4") else Color.parseColor("#718398"))
+                r.put(marker, u(34), -1)
+                r.put(text(name, 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
                   setOnClickListener {
                     menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Удалить")) { m ->
@@ -670,11 +678,17 @@ jobs:
                       else if (a.length() > 1) { prefs.edit().putInt("cur", 0).apply(); change { it.remove(n) } }
                     }
                   }
-                }, u(70), -1)
+                }, u(54), -1)
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
+                root.put(r, contentWidth(), u(82), 10)
               }
-              root.put(text("+  Новая сцена", 30).apply {
-                background = box(CREAM)
+              root.put(text("+  Новая сцена", 20, DARK).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                  cornerRadius = u(24).toFloat()
+                  setColor(CREAM)
+                  setStroke(u(1), Color.parseColor("#FFFFFF"))
+                }
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
@@ -815,8 +829,24 @@ jobs:
             for (n in 0 until layers.length()) {
               val l = layers.getJSONObject(n)
               val name = mapOf("text" to "Текст", "timer" to "Таймер", "clock" to "Часы", "ticker" to "Бегущая строка", "image" to "Изображение", "gif" to "GIF", "web" to "Веб-страница")[l.getString("type")] ?: "Источник"
-              val r = root.card(90)
-              r.put(text((if (n == sel) "●  " else "") + name, 26).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+              val r = row().apply {
+                background = if (n == sel) GradientDrawable().apply {
+                  cornerRadius = u(22).toFloat()
+                  setColor(Color.parseColor("#293C4E"))
+                  setStroke(u(2), Color.parseColor("#A9E8C4"))
+                } else glassSurface()
+                setPadding(u(14), u(8), u(10), u(8))
+              }
+              val layerIcon = text(when (l.optString("type")) {
+                "image" -> "▧"; "gif" -> "▣"; "web" -> "◎"; "timer" -> "◷"; "clock" -> "◴"; "ticker" -> "≋"; else -> "T"
+              }, 22, Color.parseColor("#A9E8C4")).apply {
+                background = GradientDrawable().apply { cornerRadius = u(14).toFloat(); setColor(Color.parseColor("#34485B")) }
+              }
+              r.put(layerIcon, u(42), u(42))
+              r.put(text((if (n == sel) "●  " else "") + name, 17, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+              }, 0, -2, 0, 1f)
               r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 22).apply {
                 setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
               }, u(88), -1)
@@ -861,6 +891,7 @@ jobs:
                 }
               }, u(48), -1)
               r.setOnClickListener { sel = n; render() }
+              root.put(r, contentWidth(), u(70), 8)
             }
           }
 
