@@ -289,7 +289,7 @@ jobs:
               val stats = row()
               stats.put(small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18), 0, u(58), 0, 1f)
               stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
-              stats.put(small("FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
+              stats.put(small("Целевой FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
               status.put(stats, -1, u(64), 8)
               root.put(status, u(692), -2, 28)
 
@@ -396,7 +396,7 @@ jobs:
               root.put(text(if (live) "((●))   ОСТАНОВИТЬ ЭФИР" else "((●))   НАЧАТЬ ЭФИР", 32).apply {
                 background = box(CREAM)
                 setOnClickListener {
-                  if (live) { stopService(Intent(context, StreamService::class.java)); StreamService.running = false; render() }
+                  if (live) { stopService(Intent(context, StreamService::class.java)); render() }
                   else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", Toast.LENGTH_LONG).show()
                   else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
                 }
