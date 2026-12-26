@@ -689,7 +689,7 @@ jobs:
                   else if (it == 3) addLayer("timer", "", 30)
                   else if (it == 4) addLayer("clock", "", 30)
                   else if (it == 5) ask("Текст бегущей строки", "WVN Stream") { t -> addLayer("ticker", t, 30) }
-                  else if (it == 6) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationApplicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
+                  else if (it == 6) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
                 }
               }
             }, contentWidth(), u(90), 20)
