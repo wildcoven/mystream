@@ -11,8 +11,10 @@ jobs:
         with: { gradle-version: '8.13' }
       - name: Create project
         run: |
-          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi app/src/main/assets/design
+          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi app/src/main/res/drawable app/src/main/assets/design
           cp -R design/. app/src/main/assets/design/
+          (cd design/buttons && zip -q /tmp/wvn_button_design.zip *.xml)
+          unzip -o /tmp/wvn_button_design.zip -d app/src/main/res/drawable
           unzip -o -j stream_overlay_icons.zip '*.png' -d app/src/main/res/drawable-nodpi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -84,8 +86,8 @@ jobs:
           import org.json.JSONObject
           import java.io.File
 
-          val DARK = Color.parseColor("#111821")
-          val CREAM = Color.parseColor("#F0F2F5")
+          val DARK = Color.parseColor("#242C39")
+          val CREAM = Color.parseColor("#EBE8E3")
 
           fun scenes(c: Context) = JSONArray(c.getSharedPreferences("s", 0).getString("scenes", """[{"name":"Игра","layers":[]}]""")!!)
 
@@ -199,14 +201,8 @@ jobs:
               setColor(color)
               setStroke(u(1), Color.parseColor("#35FFFFFF"))
             }
-            private fun glassSurface() = GradientDrawable(
-              GradientDrawable.Orientation.TL_BR,
-              intArrayOf(Color.parseColor("#293747"), Color.parseColor("#1B2633"), Color.parseColor("#17212D"))
-            ).apply {
-              cornerRadius = u(30).toFloat()
-              setStroke(u(1), Color.parseColor("#536477"))
-            }
-            private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#AAB8C8")).apply {
+            private fun glassSurface() = getDrawable(R.drawable.bg_card_surface).mutate()
+            private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#B3EBE8E3")).apply {
               gravity = Gravity.CENTER_VERTICAL or Gravity.START
               letterSpacing = 0.12f
               typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -240,11 +236,7 @@ jobs:
             private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 21, if (filled) DARK else CREAM).apply {
               // Все кнопки имеют непрозрачную заливку: выбранное состояние светлое,
               // обычное — графитовое с тонкой контрастной обводкой.
-              background = GradientDrawable().apply {
-                cornerRadius = u(24).toFloat()
-                setColor(if (filled) CREAM else Color.parseColor("#354253"))
-                setStroke(u(1), if (filled) CREAM else Color.parseColor("#596779"))
-              }
+              background = getDrawable(if (filled) R.drawable.bg_button_primary else R.drawable.bg_button_secondary).mutate()
               isClickable = true
               setPadding(u(8), u(4), u(8), u(4))
               maxLines = 2
@@ -285,11 +277,11 @@ jobs:
               val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pageBottomPadding", 40))); clipChildren = false; clipToPadding = false }
               if (editing >= 0) editor(root) else {
                 root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(designInt("main", "logoSize", 90)), u(designInt("main", "logoSize", 90))) }, contentWidth(), -2)
-                val tabs = row().apply { background = box(DARK).apply { setStroke(u(2), CREAM) }; setPadding(u(4), u(4), u(4), u(4)) }
+                val tabs = row().apply { background = getDrawable(R.drawable.bg_navigation).mutate(); setPadding(u(4), u(4), u(4), u(4)) }
                 listOf(R.drawable.ic_play to "PLAY", R.drawable.ic_layers to "СЦЕНЫ", R.drawable.ic_settings to "НАСТРОЙКИ").forEachIndexed { n, t ->
                   val on = n == tab
                   val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                  if (on) c.background = box(CREAM)
+                  if (on) c.background = getDrawable(R.drawable.bg_navigation_active).mutate()
                   c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(designInt("main", "navigationIconSize", 50)), u(designInt("main", "navigationIconSize", 50)))
                   c.put(text(t.second, designInt("main", "navigationLabelSize", 19), if (on) DARK else CREAM), -2, -2)
                   c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
@@ -299,7 +291,7 @@ jobs:
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(designColor("backgroundTop", "#0D141D"), designColor("backgroundMiddle", "#172433"), designColor("backgroundBottom", "#101821")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
+              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(designColor("backgroundTop", "#1D2530"), designColor("backgroundMiddle", "#303A49"), designColor("backgroundBottom", "#242C39")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
@@ -324,19 +316,15 @@ jobs:
                   isFocusable = true
                 }
                 val iconWrap = FrameLayout(this).apply {
-                  background = GradientDrawable().apply {
-                    cornerRadius = u(18).toFloat()
-                    setColor(Color.parseColor("#34485B"))
-                    setStroke(u(1), Color.parseColor("#64788D"))
-                  }
+                  background = getDrawable(R.drawable.bg_icon_tile).mutate()
                   addView(icon(ic).apply { setColorFilter(CREAM) }, FrameLayout.LayoutParams(u(42), u(42), Gravity.CENTER))
                 }
                 card.put(iconWrap, u(58), u(58))
                 val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
                 labels.put(text(title, 19, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, -1, -2)
-                labels.put(text(subtitle, 15, Color.parseColor("#AAB8C8")).apply { gravity = Gravity.START; maxLines = 2 }, -1, -2, 5)
+                labels.put(text(subtitle, 15, Color.parseColor("#B3EBE8E3")).apply { gravity = Gravity.START; maxLines = 2 }, -1, -2, 5)
                 card.put(labels, 0, -1, 0, 1f)
-                card.put(text("›", 34, Color.parseColor("#AAB8C8")), u(28), -1)
+                card.put(text("›", 34, Color.parseColor("#B3EBE8E3")), u(28), -1)
                 card.setOnClickListener { click() }
                 root.put(card, contentWidth(), u(84), 12)
               }
@@ -353,7 +341,7 @@ jobs:
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/WVNapk")))
               }
               item(R.drawable.ic_play, "Свернуть приложение", "Вернуться к игре, не закрывая WVN Stream") { moveTaskToBack(true) }
-              root.put(text("WVN STREAM  ·  ВЕРСИЯ 2.5", 14, Color.parseColor("#7F91A4")).apply {
+              root.put(text("WVN STREAM  ·  ВЕРСИЯ 2.5", 14, Color.parseColor("#80EBE8E3")).apply {
                 gravity = Gravity.CENTER
                 letterSpacing = 0.12f
               }, -1, u(40), 30)
@@ -363,20 +351,16 @@ jobs:
               fun small(t: String, size: Int = 20) = text(t, size, DARK)
               fun action(t: String, click: () -> Unit) {
                 root.put(text(t, 21, CREAM).apply {
-                  background = GradientDrawable().apply {
-                    cornerRadius = u(24).toFloat()
-                    setColor(Color.parseColor("#354253"))
-                    setStroke(u(1), Color.parseColor("#596779"))
-                  }
+                  background = getDrawable(R.drawable.bg_button_secondary).mutate()
                   isClickable = true
                   setOnClickListener { click() }
                 }, contentWidth(), u(76), 10)
               }
               val live = StreamService.running
-              val panelBg = Color.parseColor("#202D3B")
-              val tileBg = Color.parseColor("#2B3A4B")
-              val mutedText = Color.parseColor("#B7C2CF")
-              val accent = Color.parseColor("#A9E8C4")
+              val panelBg = Color.parseColor("#303A49")
+              val tileBg = Color.parseColor("#303A49")
+              val mutedText = Color.parseColor("#B3EBE8E3")
+              val accent = Color.parseColor("#EBE8E3")
               val status = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = glassSurface()
@@ -388,11 +372,11 @@ jobs:
                 typeface = Typeface.DEFAULT_BOLD
               }, 0, u(42), 0, 1f)
               val liveBadge = text(if (live) "●  В ЭФИРЕ" else "●  НЕ В ЭФИРЕ", 17,
-                if (live) accent else Color.parseColor("#C4CCD5")).apply {
+                if (live) accent else Color.parseColor("#EBE8E3")).apply {
                 background = GradientDrawable().apply {
                   cornerRadius = u(30).toFloat()
-                  setColor(if (live) Color.parseColor("#263F37") else tileBg)
-                  setStroke(u(1), if (live) Color.parseColor("#47745F") else Color.parseColor("#465568"))
+                  setColor(if (live) Color.parseColor("#303A49") else tileBg)
+                  setStroke(u(1), if (live) Color.parseColor("#68717D") else Color.parseColor("#465568"))
                 }
                 setPadding(u(16), u(8), u(16), u(8))
               }
@@ -491,7 +475,7 @@ jobs:
                   isFocusable = true
                 }
                 val iconWrap = FrameLayout(this).apply {
-                  background = GradientDrawable().apply { cornerRadius = u(16).toFloat(); setColor(Color.parseColor("#34485B")) }
+                  background = GradientDrawable().apply { cornerRadius = u(16).toFloat(); setColor(Color.parseColor("#303A49")) }
                   addView(icon(ic).apply { setColorFilter(CREAM) }, FrameLayout.LayoutParams(u(38), u(38), Gravity.CENTER))
                 }
                 r.put(iconWrap, u(54), u(54))
@@ -631,7 +615,7 @@ jobs:
                 if (live) CREAM else Color.parseColor("#10251C")).apply {
                 background = GradientDrawable().apply {
                   cornerRadius = u(28).toFloat()
-                  setColor(if (live) Color.parseColor("#8E3540") else Color.parseColor("#A9E8C4"))
+                  setColor(if (live) Color.parseColor("#8E3540") else Color.parseColor("#EBE8E3"))
                   setStroke(u(1), if (live) Color.parseColor("#B95762") else Color.parseColor("#C7F5D9"))
                 }
                 isClickable = true
@@ -660,7 +644,7 @@ jobs:
                   isFocusable = true
                 }
                 val marker = text(if (prefs.getInt("cur", 0) == n) "●" else "○", 22,
-                  if (prefs.getInt("cur", 0) == n) Color.parseColor("#A9E8C4") else Color.parseColor("#718398"))
+                  if (prefs.getInt("cur", 0) == n) Color.parseColor("#EBE8E3") else Color.parseColor("#80EBE8E3"))
                 r.put(marker, u(34), -1)
                 r.put(text(name, 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
@@ -684,11 +668,7 @@ jobs:
               }
               root.put(text("+  Новая сцена", 20, DARK).apply {
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                  cornerRadius = u(24).toFloat()
-                  setColor(CREAM)
-                  setStroke(u(1), Color.parseColor("#FFFFFF"))
-                }
+                background = getDrawable(R.drawable.bg_button_primary).mutate()
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
@@ -833,14 +813,14 @@ jobs:
                 background = if (n == sel) GradientDrawable().apply {
                   cornerRadius = u(22).toFloat()
                   setColor(Color.parseColor("#293C4E"))
-                  setStroke(u(2), Color.parseColor("#A9E8C4"))
+                  setStroke(u(2), Color.parseColor("#EBE8E3"))
                 } else glassSurface()
                 setPadding(u(14), u(8), u(10), u(8))
               }
               val layerIcon = text(when (l.optString("type")) {
                 "image" -> "▧"; "gif" -> "▣"; "web" -> "◎"; "timer" -> "◷"; "clock" -> "◴"; "ticker" -> "≋"; else -> "T"
-              }, 22, Color.parseColor("#A9E8C4")).apply {
-                background = GradientDrawable().apply { cornerRadius = u(14).toFloat(); setColor(Color.parseColor("#34485B")) }
+              }, 22, Color.parseColor("#EBE8E3")).apply {
+                background = GradientDrawable().apply { cornerRadius = u(14).toFloat(); setColor(Color.parseColor("#303A49")) }
               }
               r.put(layerIcon, u(42), u(42))
               r.put(text((if (n == sel) "●  " else "") + name, 17, CREAM).apply {
