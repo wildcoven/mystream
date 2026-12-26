@@ -199,7 +199,7 @@ jobs:
             private fun box(color: Int) = GradientDrawable().apply {
               cornerRadius = u(28).toFloat()
               setColor(color)
-              setStroke(u(1), Color.parseColor("#35FFFFFF"))
+              setStroke(u(1), Color.parseColor("#35EBE8E3"))
             }
             private fun glassSurface() = getDrawable(R.drawable.bg_card_surface).mutate()
             private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#B3EBE8E3")).apply {
@@ -376,7 +376,7 @@ jobs:
                 background = GradientDrawable().apply {
                   cornerRadius = u(30).toFloat()
                   setColor(if (live) Color.parseColor("#303A49") else tileBg)
-                  setStroke(u(1), if (live) Color.parseColor("#68717D") else Color.parseColor("#465568"))
+                  setStroke(u(1), if (live) Color.parseColor("#68717D") else Color.parseColor("#68717D"))
                 }
                 setPadding(u(16), u(8), u(16), u(8))
               }
@@ -480,8 +480,8 @@ jobs:
                 }
                 r.put(iconWrap, u(54), u(54))
                 r.put(text(name, 18, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }, 0, -2, 0, 1f)
-                val value = text(items[prefs.getInt(key, def).coerceIn(items.indices)] + "  ›", 16, Color.parseColor("#C4D0DC")).apply {
-                  background = GradientDrawable().apply { cornerRadius = u(18).toFloat(); setColor(Color.parseColor("#2D3C4C")); setStroke(u(1), Color.parseColor("#526477")) }
+                val value = text(items[prefs.getInt(key, def).coerceIn(items.indices)] + "  ›", 16, Color.parseColor("#B3EBE8E3")).apply {
+                  background = GradientDrawable().apply { cornerRadius = u(18).toFloat(); setColor(Color.parseColor("#303A49")); setStroke(u(1), Color.parseColor("#68717D")) }
                   setPadding(u(12), u(8), u(12), u(8))
                 }
                 r.put(value, -2, -2)
@@ -612,11 +612,11 @@ jobs:
                   .setPositiveButton("Закрыть", null).show()
               }
               root.put(text(if (live) "■   ОСТАНОВИТЬ ЭФИР" else "●   НАЧАТЬ ЭФИР", 28,
-                if (live) CREAM else Color.parseColor("#10251C")).apply {
+                if (live) CREAM else Color.parseColor("#303A49")).apply {
                 background = GradientDrawable().apply {
                   cornerRadius = u(28).toFloat()
-                  setColor(if (live) Color.parseColor("#8E3540") else Color.parseColor("#EBE8E3"))
-                  setStroke(u(1), if (live) Color.parseColor("#B95762") else Color.parseColor("#C7F5D9"))
+                  setColor(if (live) Color.parseColor("#242C39") else Color.parseColor("#EBE8E3"))
+                  setStroke(u(1), if (live) Color.parseColor("#59616B") else Color.parseColor("#EBE8E3"))
                 }
                 isClickable = true
                 setOnClickListener {
@@ -812,7 +812,7 @@ jobs:
               val r = row().apply {
                 background = if (n == sel) GradientDrawable().apply {
                   cornerRadius = u(22).toFloat()
-                  setColor(Color.parseColor("#293C4E"))
+                  setColor(Color.parseColor("#303A49"))
                   setStroke(u(2), Color.parseColor("#EBE8E3"))
                 } else glassSurface()
                 setPadding(u(14), u(8), u(10), u(8))
