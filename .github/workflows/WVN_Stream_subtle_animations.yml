@@ -215,7 +215,7 @@ jobs:
             }
             private fun change(f: (JSONArray) -> Unit) {
               val a = scenes(this); f(a)
-              val next = a.toString(); val previous = prefs.getString("scenes", "") ?: ""
+              val next = a.toString(); val previous = prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"
               if (next != previous) { undoStack.addLast(previous); while (undoStack.size > 40) undoStack.removeFirst(); redoStack.clear(); prefs.edit().putString("scenes", next).apply() }
               render()
             }
@@ -374,13 +374,13 @@ jobs:
             sel = sel.coerceIn(0, maxOf(0, layers.length() - 1))
             val cur = layers.optJSONObject(sel)
             fun save() {
-              val next = all.toString(); val previous = prefs.getString("scenes", "") ?: ""
+              val next = all.toString(); val previous = prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"
               if (next != previous) { undoStack.addLast(previous); while (undoStack.size > 40) undoStack.removeFirst(); redoStack.clear(); prefs.edit().putString("scenes", next).apply() }
             }
             val toolbar = row()
             toolbar.put(text("←  " + scene.getString("name"), 30, CREAM).apply { gravity = Gravity.START; setOnClickListener { editing = -1; render() } }, 0, u(72), 0, 1f)
-            toolbar.put(pill("↶", false) { if (undoStack.isNotEmpty()) { redoStack.addLast(prefs.getString("scenes", "") ?: ""); prefs.edit().putString("scenes", undoStack.removeLast()).apply(); render() } }, u(72), u(72))
-            toolbar.put(pill("↷", false) { if (redoStack.isNotEmpty()) { undoStack.addLast(prefs.getString("scenes", "") ?: ""); prefs.edit().putString("scenes", redoStack.removeLast()).apply(); render() } }, u(72), u(72))
+            toolbar.put(pill("↶", false) { if (undoStack.isNotEmpty()) { redoStack.addLast(prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"); prefs.edit().putString("scenes", undoStack.removeLast()).apply(); render() } }, u(72), u(72))
+            toolbar.put(pill("↷", false) { if (redoStack.isNotEmpty()) { undoStack.addLast(prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"); prefs.edit().putString("scenes", redoStack.removeLast()).apply(); render() } }, u(72), u(72))
             root.put(toolbar, u(692), u(78))
 
             val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(Color.TRANSPARENT).apply { setStroke(u(2), CREAM) } }
@@ -489,8 +489,8 @@ jobs:
                 setOnClickListener {
                   if (n > 0) {
                     val moved = JSONObject(l.toString())
-                    layers.remove(n)
-                    layers.put(n - 1, moved)
+                    val other = JSONObject(layers.getJSONObject(n - 1).toString())
+                    layers.put(n - 1, moved); layers.put(n, other)
                     sel = n - 1
                     save(); render()
                   }
@@ -500,8 +500,8 @@ jobs:
                 setOnClickListener {
                   if (n < layers.length() - 1) {
                     val moved = JSONObject(l.toString())
-                    layers.remove(n)
-                    layers.put(n + 1, moved)
+                    val other = JSONObject(layers.getJSONObject(n + 1).toString())
+                    layers.put(n + 1, moved); layers.put(n, other)
                     sel = n + 1
                     save(); render()
                   }
@@ -546,7 +546,9 @@ jobs:
               if (c == 5) try {
                 val imported = contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { JSONArray(it.readText()) } ?: throw IllegalArgumentException("Файл пуст")
                 for (i in 0 until imported.length()) { val item = imported.getJSONObject(i); require(item.has("name") && item.has("layers") && item.get("layers") is JSONArray) { "Неверный формат сцены" } }
-                val current = scenes(this); for (i in 0 until imported.length()) current.put(imported.getJSONObject(i))
+                val current = scenes(this)
+                undoStack.addLast(prefs.getString("scenes", "[{\"name\":\"Игра\",\"layers\":[]}]") ?: "[{\"name\":\"Игра\",\"layers\":[]}]"); while (undoStack.size > 40) undoStack.removeFirst(); redoStack.clear()
+                for (i in 0 until imported.length()) current.put(imported.getJSONObject(i))
                 prefs.edit().putString("scenes", current.toString()).apply()
                 Toast.makeText(this, "Импортировано сцен: " + imported.length(), Toast.LENGTH_SHORT).show(); render()
               } catch (e: Exception) { Toast.makeText(this, "Ошибка импорта JSON: " + e.message, Toast.LENGTH_LONG).show() }
