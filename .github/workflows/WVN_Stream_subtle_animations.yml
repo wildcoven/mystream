@@ -274,36 +274,109 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pageBottomPadding", 40))); clipChildren = false; clipToPadding = false }
-              if (editing >= 0) editor(root) else {
-                root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(designInt("main", "logoSize", 90)), u(designInt("main", "logoSize", 90))) }, contentWidth(), -2)
-                val tabs = row().apply { background = requireNotNull(getDrawable(R.drawable.bg_navigation)).mutate(); setPadding(u(4), u(4), u(4), u(4)) }
-                listOf(R.drawable.ic_play to "PLAY", R.drawable.ic_layers to "СЦЕНЫ", R.drawable.ic_settings to "НАСТРОЙКИ").forEachIndexed { n, t ->
-                  val on = n == tab
-                  val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                  if (on) c.background = requireNotNull(getDrawable(R.drawable.bg_navigation_active)).mutate()
-                  c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(designInt("main", "navigationIconSize", 50)), u(designInt("main", "navigationIconSize", 50)))
-                  c.put(text(t.second, designInt("main", "navigationLabelSize", 19), if (on) DARK else CREAM), -2, -2)
-                  c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
-                  tabs.put(c, 0, -1, 0, 1f)
-                }
-                root.put(tabs, u(640), u(designInt("main", "navigationHeight", 92)), designInt("main", "navigationTopMargin", 10))
-                when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
+              val page = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(u(24), u(18), u(24), u(24))
+                clipChildren = false
+                clipToPadding = false
               }
-              val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(designColor("backgroundTop", "#1D2530"), designColor("backgroundMiddle", "#303A49"), designColor("backgroundBottom", "#242C39")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
-              if (animateTabChange && editing < 0) {
-                root.post {
-                  for (i in 2 until root.childCount) {
-                    val child = root.getChildAt(i)
-                    child.alpha = 0f
-                    child.animate().alpha(1f).setDuration(180L).start()
-                  }
-                  animateTabChange = false
-                }
+              val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+              if (editing >= 0) {
+                editor(page)
+                shell.addView(ScrollView(this).apply {
+                  isFillViewport = true
+                  setBackgroundColor(DARK)
+                  addView(page, ViewGroup.LayoutParams(-1, -2))
+                }, LinearLayout.LayoutParams(-1, 0, 1f))
               } else {
-                animateTabChange = false
+                val header = row().apply {
+                  gravity = Gravity.CENTER_VERTICAL
+                  setPadding(0, 0, 0, u(12))
+                }
+                addView(icon(R.drawable.logo_w), LinearLayout.LayoutParams(u(58), u(58)))
+                val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+                brand.put(text("WVN STREAM", 21, CREAM).apply {
+                  gravity = Gravity.START
+                  typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                  letterSpacing = 0.08f
+                }, -1, u(30))
+                brand.put(text("BROADCAST STUDIO", 11, Color.parseColor("#AEB5BF")).apply {
+                  gravity = Gravity.START
+                  letterSpacing = 0.18f
+                }, -1, u(20), 2)
+                header.put(brand, 0, u(58), 0, 1f)
+                val state = text(if (StreamService.running) "● LIVE" else "● READY", 13, if (StreamService.running) DARK else CREAM).apply {
+                  background = GradientDrawable().apply {
+                    cornerRadius = u(24).toFloat()
+                    setColor(if (StreamService.running) CREAM else Color.parseColor("#303A49"))
+                    setStroke(u(1), Color.parseColor("#59616B"))
+                  }
+                  setPadding(u(14), u(9), u(14), u(9))
+                  typeface = Typeface.DEFAULT_BOLD
+                }
+                header.put(state, -2, u(38))
+                page.put(header, contentWidth(), u(66))
+                val scroll = ScrollView(this).apply {
+                  id = 7
+                  isFillViewport = true
+                  clipToPadding = false
+                  setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+                    designColor("backgroundTop", "#242C39"),
+                    designColor("backgroundMiddle", "#303A49"),
+                    designColor("backgroundBottom", "#242C39")
+                  )))
+                  addView(page, ViewGroup.LayoutParams(-1, -2))
+                }
+                shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+                when (tab) {
+                  0 -> play(page)
+                  1 -> list(page)
+                  else -> settings(page)
+                }
+                val nav = row().apply {
+                  background = requireNotNull(getDrawable(R.drawable.bg_navigation)).mutate()
+                  setPadding(u(6), u(6), u(6), u(6))
+                  gravity = Gravity.CENTER
+                }
+                listOf(
+                  Triple(R.drawable.ic_play, "ЭФИР", 0),
+                  Triple(R.drawable.ic_layers, "СЦЕНЫ", 1),
+                  Triple(R.drawable.ic_settings, "НАСТРОЙКИ", 2)
+                ).forEach { item ->
+                  val active = tab == item.third
+                  val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    if (active) background = requireNotNull(getDrawable(R.drawable.bg_navigation_active)).mutate()
+                    setPadding(u(8), u(8), u(8), u(8))
+                  }
+                  cell.put(icon(item.first).apply {
+                    if (active) setColorFilter(DARK) else setColorFilter(CREAM)
+                  }, u(25), u(25))
+                  cell.put(text(item.second, 11, if (active) DARK else CREAM).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    letterSpacing = 0.04f
+                  }, -2, u(20), 3)
+                  cell.setOnClickListener {
+                    if (tab != item.third) {
+                      tab = item.third
+                      animateTabChange = true
+                      render()
+                    }
+                  }
+                  nav.put(cell, 0, u(62), 0, 1f)
+                }
+                shell.addView(nav, LinearLayout.LayoutParams(-1, u(76)).apply {
+                  leftMargin = u(24); rightMargin = u(24); topMargin = u(8); bottomMargin = u(12)
+                })
               }
+              setContentView(shell.apply { setBackgroundColor(DARK) })
+              if (animateTabChange && editing < 0) {
+                shell.alpha = 0f
+                shell.animate().alpha(1f).setDuration(220L).start()
+              }
+              animateTabChange = false
             }
 
             private fun settings(root: LinearLayout) {
