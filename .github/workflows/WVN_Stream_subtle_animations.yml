@@ -382,6 +382,10 @@ jobs:
               quick.put(pill("Чат", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
               quick.put(pill("Микрофон", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
               root.put(quick, contentWidth(), u(82), 8)
+              action(if (StreamService.recording) "■  ОСТАНОВИТЬ ЗАПИСЬ" else "●  ЗАПИСАТЬ ЭФИР В ГАЛЕРЕЮ") {
+                if (live) sendBroadcast(Intent("my.stream.TOGGLE_RECORD"))
+                else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show()
+              }
 
               root.put(text("ПРОФИЛЬ ЭФИРА", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 18)
               val profiles = row()
@@ -456,6 +460,35 @@ jobs:
                 })
               }, 0, -2, 0, 1f)
 
+              action("ПРОВЕРИТЬ СКОРОСТЬ ИНТЕРНЕТА") {
+                Toast.makeText(this, "Проверяем соединение…", Toast.LENGTH_SHORT).show()
+                Thread {
+                  var connection: java.net.HttpURLConnection? = null
+                  try {
+                    val started = System.nanoTime()
+                    connection = (java.net.URL("https://speed.cloudflare.com/__down?bytes=1500000").openConnection() as java.net.HttpURLConnection).apply {
+                      connectTimeout = 8000; readTimeout = 12000; instanceFollowRedirects = true
+                    }
+                    var bytes = 0L
+                    connection.inputStream.use { input ->
+                      val buffer = ByteArray(16384)
+                      while (bytes < 1500000L) { val read = input.read(buffer); if (read < 0) break; bytes += read }
+                    }
+                    val seconds = ((System.nanoTime() - started) / 1000000000.0).coerceAtLeast(0.1)
+                    val speed = (bytes * 8.0 / seconds / 1000.0).toInt()
+                    val safe = (speed * 0.60).toInt()
+                    val rates = listOf(1500, 2500, 3500, 4500, 6000)
+                    val index = rates.indexOfLast { it <= safe }.coerceAtLeast(0)
+                    prefs.edit().putInt("speedKbps", speed).putInt("br", index).apply()
+                    runOnUiThread {
+                      Toast.makeText(this, "Скорость: " + speed + " кбит/с. Рекомендуемый битрейт: " + rates[index] + " кбит/с", Toast.LENGTH_LONG).show()
+                      render()
+                    }
+                  } catch (e: Exception) {
+                    runOnUiThread { Toast.makeText(this, "Проверка скорости не удалась: " + e.message, Toast.LENGTH_LONG).show() }
+                  } finally { connection?.disconnect() }
+                }.start()
+              }
               action("ПРОВЕРИТЬ ГОТОВНОСТЬ К ЭФИРУ") {
                 val checks = mutableListOf<String>()
                 val endpoint = prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty()
@@ -745,6 +778,11 @@ jobs:
           import android.content.BroadcastReceiver
           import android.content.Context
           import android.content.IntentFilter
+          import android.content.ContentValues
+          import android.provider.MediaStore
+          import android.os.Environment
+          import java.io.File
+          import com.pedro.library.base.recording.RecordController
           import org.json.JSONArray
           import org.json.JSONObject
           import android.media.projection.MediaProjectionManager
@@ -766,7 +804,7 @@ jobs:
           import com.pedro.library.generic.GenericStream
 
           class StreamService : Service(), ConnectChecker {
-            companion object { @Volatile var running = false; @Volatile var startedAt = 0L; @Volatile var currentKbps = 0L; @Volatile var targetKbps = 0; @Volatile var targetFps = 30 }
+            companion object { @Volatile var running = false; @Volatile var recording = false; @Volatile var startedAt = 0L; @Volatile var currentKbps = 0L; @Volatile var targetKbps = 0; @Volatile var targetFps = 30 }
             private var stream: GenericStream? = null
             private val handler = Handler(Looper.getMainLooper())
             private var audio: MixAudioSource? = null
@@ -777,6 +815,17 @@ jobs:
             private var muted = false
             private var kbps = 0L
             private var target = 0
+            private var recordFile: File? = null
+            private val recordListener = object : RecordController.Listener {
+              override fun onStatusChange(status: RecordController.Status) {
+                if (status == RecordController.Status.STARTED) { recording = true; say("Запись началась") }
+                if (status == RecordController.Status.STOPPED) {
+                  recording = false
+                  recordFile?.let { saveRecordingToGallery(it) }
+                }
+              }
+              override fun onNewBitrate(bitrate: Long) {}
+            }
             private val wm by lazy { getSystemService(WindowManager::class.java) }
             private var receiverRegistered = false
             private val controlReceiver = object : BroadcastReceiver() {
@@ -789,6 +838,7 @@ jobs:
                     say(if (muted) "Микрофон выключен" else "Микрофон включён")
                   }
                   "my.stream.MIC_VOLUME" -> audio?.microphoneVolume = (intent.getIntExtra("value", 80).coerceIn(0, 100) / 100f).let { if (muted) 0f else it }
+                  "my.stream.TOGGLE_RECORD" -> if (recording) stopRecording() else startRecording()
                 }
               }
             }
@@ -798,7 +848,7 @@ jobs:
             override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
               if (i == null || stream != null) return START_NOT_STICKY
               if (!receiverRegistered) {
-                val filter = IntentFilter().apply { addAction("my.stream.TOGGLE_CHAT"); addAction("my.stream.TOGGLE_MIC"); addAction("my.stream.MIC_VOLUME") }
+                val filter = IntentFilter().apply { addAction("my.stream.TOGGLE_CHAT"); addAction("my.stream.TOGGLE_MIC"); addAction("my.stream.MIC_VOLUME"); addAction("my.stream.TOGGLE_RECORD") }
                 if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 else registerReceiver(controlReceiver, filter)
                 receiverRegistered = true
@@ -883,6 +933,8 @@ jobs:
               running = false
               startedAt = 0L
               if (receiverRegistered) { unregisterReceiver(controlReceiver); receiverRegistered = false }
+              if (recording) { try { stream?.stopRecord() } catch (_: Exception) {} }
+              recording = false
               listOfNotNull<View>(button, panel, chat).forEach { wm.removeView(it) }
               button = null; panel = null; chat = null
               socket?.close()
@@ -935,10 +987,51 @@ jobs:
                 muted = !muted
                 audio?.microphoneVolume = if (muted) 0f else p.getInt("mic", 100) / 100f
               }
+              item(if (recording) "Остановить запись" else "Записать эфир") { if (recording) stopRecording() else startRecording() }
               item(if (chat == null) "Показать чат" else "Скрыть чат") { toggleChat() }
               item("Закончить эфир") { stopSelf() }
               panel = box
               wm.addView(box, window(x, y))
+            }
+
+            private fun startRecording() {
+              val s = stream ?: run { say("Сначала начните эфир"); return }
+              if (recording || s.isRecording) return
+              val directory = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
+              val file = File(directory, "WVN_" + System.currentTimeMillis() + ".mp4")
+              try {
+                recordFile = file
+                s.startRecord(file.absolutePath, listener = recordListener)
+                recording = true
+              } catch (e: Exception) { recording = false; say("Не удалось начать запись: " + e.message) }
+            }
+
+            private fun stopRecording() {
+              val s = stream ?: return
+              if (!s.isRecording) { recording = false; return }
+              try { s.stopRecord() } catch (e: Exception) { say("Ошибка остановки записи: " + e.message) }
+            }
+
+            private fun saveRecordingToGallery(file: File) {
+              handler.postDelayed({
+                try {
+                  if (!file.exists() || file.length() == 0L) { say("Файл записи не найден"); return@postDelayed }
+                  val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/WVN Stream")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                  }
+                  val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Не удалось создать файл в галерее")
+                  contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { input -> input.copyTo(output) } }
+                    ?: throw IllegalStateException("Не удалось записать файл")
+                  values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                  contentResolver.update(uri, values, null, null)
+                  file.delete()
+                  say("Запись сохранена в галерею WVN Stream")
+                } catch (e: Exception) { say("Не удалось сохранить запись: " + e.message) }
+              }, 700L)
             }
 
             private fun toggleChat() {
