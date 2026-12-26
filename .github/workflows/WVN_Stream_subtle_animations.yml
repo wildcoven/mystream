@@ -315,16 +315,48 @@ jobs:
             }
 
             private fun settings(root: LinearLayout) {
-              fun item(t: String, click: () -> Unit) = root.put(text(t, 28).apply { background = box(CREAM); setOnClickListener { click() } }, contentWidth(), u(90), 30)
-              item(if (android.provider.Settings.canDrawOverlays(this)) "Кнопка поверх игры: разрешена" else "Разрешить кнопку поверх игры") {
+              root.put(sectionTitle("ПРИЛОЖЕНИЕ"), contentWidth(), u(36), 24)
+              fun item(ic: Int, title: String, subtitle: String, click: () -> Unit) {
+                val card = row().apply {
+                  background = glassSurface()
+                  setPadding(u(18), u(12), u(18), u(12))
+                  isClickable = true
+                  isFocusable = true
+                }
+                val iconWrap = FrameLayout(this).apply {
+                  background = GradientDrawable().apply {
+                    cornerRadius = u(18).toFloat()
+                    setColor(Color.parseColor("#34485B"))
+                    setStroke(u(1), Color.parseColor("#64788D"))
+                  }
+                  addView(icon(ic).apply { setColorFilter(CREAM) }, FrameLayout.LayoutParams(u(42), u(42), Gravity.CENTER))
+                }
+                card.put(iconWrap, u(58), u(58))
+                val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+                labels.put(text(title, 19, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, -1, -2)
+                labels.put(text(subtitle, 15, Color.parseColor("#AAB8C8")).apply { gravity = Gravity.START; maxLines = 2 }, -1, -2, 5)
+                card.put(labels, 0, -1, 0, 1f)
+                card.put(text("›", 34, Color.parseColor("#AAB8C8")), u(28), -1)
+                card.setOnClickListener { click() }
+                root.put(card, contentWidth(), u(84), 12)
+              }
+              item(R.drawable.ic_settings,
+                if (android.provider.Settings.canDrawOverlays(this)) "Кнопка поверх игры" else "Разрешить кнопку поверх игры",
+                if (android.provider.Settings.canDrawOverlays(this)) "Доступ к плавающему управлению включён" else "Открой системные настройки и выдай разрешение") {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
               }
-              item("Канал для чата: " + prefs.getString("channel", "")) {
+              item(R.drawable.ic_key, "Канал для чата",
+                prefs.getString("channel", "").takeUnless { it.isNullOrBlank() } ?: "Укажи название Twitch-канала") {
                 ask("Название канала Twitch", prefs.getString("channel", "")!!) { prefs.edit().putString("channel", it.trim().lowercase()).apply(); render() }
               }
-              item("Наш Telegram  ↗") { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/WVNapk"))) }
-              item("Скрыть WVN Stream") { moveTaskToBack(true) }
-              root.put(text("Версия приложения: 2.5", 28, CREAM), -2, -2, 60)
+              item(R.drawable.ic_quality, "Сообщество WVN", "Новости и обновления в Telegram") {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/WVNapk")))
+              }
+              item(R.drawable.ic_play, "Свернуть приложение", "Вернуться к игре, не закрывая WVN Stream") { moveTaskToBack(true) }
+              root.put(text("WVN STREAM  ·  ВЕРСИЯ 2.5", 14, Color.parseColor("#7F91A4")).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.12f
+              }, -1, u(40), 30)
             }
 
             private fun play(root: LinearLayout) {
@@ -452,11 +484,25 @@ jobs:
 
               root.put(sectionTitle("НАСТРОЙКИ ТРАНСЛЯЦИИ"), contentWidth(), u(36), 24)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
-                val r = root.card()
-                r.put(icon(ic), u(40), u(40))
-                r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
-                r.put(text(items[prefs.getInt(key, def).coerceIn(items.indices)] + "   ›"), -2, -2)
+                val r = row().apply {
+                  background = glassSurface()
+                  setPadding(u(18), u(10), u(18), u(10))
+                  isClickable = true
+                  isFocusable = true
+                }
+                val iconWrap = FrameLayout(this).apply {
+                  background = GradientDrawable().apply { cornerRadius = u(16).toFloat(); setColor(Color.parseColor("#34485B")) }
+                  addView(icon(ic).apply { setColorFilter(CREAM) }, FrameLayout.LayoutParams(u(38), u(38), Gravity.CENTER))
+                }
+                r.put(iconWrap, u(54), u(54))
+                r.put(text(name, 18, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }, 0, -2, 0, 1f)
+                val value = text(items[prefs.getInt(key, def).coerceIn(items.indices)] + "  ›", 16, Color.parseColor("#C4D0DC")).apply {
+                  background = GradientDrawable().apply { cornerRadius = u(18).toFloat(); setColor(Color.parseColor("#2D3C4C")); setStroke(u(1), Color.parseColor("#526477")) }
+                  setPadding(u(12), u(8), u(12), u(8))
+                }
+                r.put(value, -2, -2)
                 r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).putString("profile", "Пользовательский").apply(); render() } }
+                root.put(r, contentWidth(), u(78), 10)
               }
               choice(R.drawable.ic_quality, "Качество", "q", listOf("480p", "720p", "1080p"), 1)
               choice(R.drawable.ic_fps, "FPS", "f", listOf("30", "60"), 0)
