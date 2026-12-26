@@ -100,13 +100,33 @@ jobs:
           }
 
           fun textPaint(l: JSONObject, h: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = CREAM; textSize = h * l.getInt("size") / 400f; textAlign = Paint.Align.CENTER; setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            color = try { Color.parseColor(l.optString("color", "#EBE8E3")) } catch (_: Exception) { CREAM }
+            textSize = h * l.getInt("size") / 400f
+            textAlign = Paint.Align.CENTER
+            typeface = when (l.optString("font", "sans")) {
+              "serif" -> Typeface.create("serif", Typeface.BOLD)
+              "mono" -> Typeface.create("monospace", Typeface.BOLD)
+              "condensed" -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+              else -> Typeface.create("sans-serif", Typeface.BOLD)
+            }
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
           }
           fun picture(l: JSONObject) = images.getOrPut(l.getString("value")) {
             BitmapFactory.decodeFile(l.getString("value"), BitmapFactory.Options().apply { inSampleSize = 2 })
           }
-          fun label(l: JSONObject, sec: Long) =
-            if (l.getString("type") == "timer") "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else l.getString("value")
+          fun label(l: JSONObject, sec: Long): String = when (l.getString("type")) {
+            "timer" -> "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+            "clock" -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            "ticker" -> {
+              val value = l.getString("value")
+              if (value.length < 2) value else {
+                val text = value + "     "
+                val offset = (sec % text.length).toInt()
+                text.substring(offset) + text.substring(0, offset)
+              }
+            }
+            else -> l.getString("value")
+          }
 
           fun bounds(l: JSONObject, w: Int, h: Int): RectF {
             val x = w * l.getInt("x") / 100f
@@ -661,13 +681,15 @@ jobs:
             root.put(text("+  Добавить источник", 28).apply {
               background = box(CREAM)
               setOnClickListener {
-                menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Веб-страница")) {
+                menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Часы", "Бегущая строка", "Веб-страница")) {
                   sel = layers.length()
                   if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
                   else if (it == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/gif"), 6)
                   else if (it == 2) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
                   else if (it == 3) addLayer("timer", "", 30)
-                  else if (it == 4) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
+                  else if (it == 4) addLayer("clock", "", 30)
+                  else if (it == 5) ask("Текст бегущей строки", "WVN Stream") { t -> addLayer("ticker", t, 30) }
+                  else if (it == 6) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationApplicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
                 }
               }
             }, contentWidth(), u(90), 20)
@@ -692,6 +714,19 @@ jobs:
                 root.put(r, contentWidth(), u(70), 10)
               }
               slider("Размер", "size", 5, 100, 30)
+              if (cur.optString("type") in listOf("text", "timer", "clock", "ticker")) {
+                root.put(pill("ЦВЕТ ТЕКСТА", false) {
+                  ask("Цвет в формате HEX", cur.optString("color", "#EBE8E3")) { color ->
+                    try { Color.parseColor(color); cur.put("color", color); save(); draw() }
+                    catch (_: Exception) { Toast.makeText(this, "Пример: #EBE8E3", Toast.LENGTH_SHORT).show() }
+                  }
+                }, contentWidth(), u(70), 8)
+                root.put(pill("ШРИФТ: " + cur.optString("font", "sans"), false) {
+                  menu("Выберите шрифт", listOf("Обычный", "С засечками", "Моноширинный", "Узкий")) { n ->
+                    cur.put("font", listOf("sans", "serif", "mono", "condensed")[n]); save(); render()
+                  }
+                }, contentWidth(), u(70), 8)
+              }
               val pos = row()
               listOf("↖" to (15 to 15), "↗" to (85 to 15), "Центр" to (50 to 50), "↙" to (15 to 85), "↘" to (85 to 85)).forEach { (t, p) ->
                 pos.addView(text(t, 26).apply {
@@ -705,7 +740,7 @@ jobs:
             }
             for (n in 0 until layers.length()) {
               val l = layers.getJSONObject(n)
-              val name = mapOf("text" to "Текст", "timer" to "Таймер", "image" to "Изображение", "gif" to "GIF", "web" to "Веб-страница")[l.getString("type")] ?: "Источник"
+              val name = mapOf("text" to "Текст", "timer" to "Таймер", "clock" to "Часы", "ticker" to "Бегущая строка", "image" to "Изображение", "gif" to "GIF", "web" to "Веб-страница")[l.getString("type")] ?: "Источник"
               val r = root.card(90)
               r.put(text((if (n == sel) "●  " else "") + name, 26).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
               r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 22).apply {
