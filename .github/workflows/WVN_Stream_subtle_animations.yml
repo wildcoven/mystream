@@ -435,6 +435,18 @@ jobs:
                 })
               }, 0, -2, 0, 1f)
 
+              action("ПЛОЩАДКА: " + prefs.getString("platform", "Twitch")) {
+                menu("Выберите площадку", listOf("Twitch", "YouTube", "Другой RTMP-сервер")) { selected ->
+                  val names = listOf("Twitch", "YouTube", "Другой RTMP-сервер")
+                  val defaults = listOf("rtmp://live.twitch.tv/app", "rtmp://a.rtmp.youtube.com/live2", "")
+                  prefs.edit().putString("platform", names[selected]).apply()
+                  if (selected == 2) ask("RTMP-адрес сервера", prefs.getString("rtmpServer", "") ?: "") {
+                    prefs.edit().putString("rtmpServer", it.trim()).apply(); render()
+                  } else {
+                    prefs.edit().putString("rtmpServer", defaults[selected]).apply(); render()
+                  }
+                }
+              }
               val server = root.card()
               server.put(icon(R.drawable.ic_key), u(40), u(40))
               server.put(EditText(this).apply {
@@ -820,6 +832,7 @@ jobs:
             private var strongSamples = 0
             private var lastAdaptAt = 0L
             private var reconnectAttempts = 0
+            private var reconnectScheduled = false
             private var streamEndpoint = ""
             private var recordFile: File? = null
             private val recordListener = object : RecordController.Listener {
@@ -889,6 +902,7 @@ jobs:
                 targetKbps = target
                 streamEndpoint = p.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().trim().trimEnd('/') + "/" + p.getString("key", "").orEmpty().trim()
                 reconnectAttempts = 0
+                reconnectScheduled = false
                 weakSamples = 0
                 strongSamples = 0
                 streamEndpoint = p.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().trim().trimEnd('/') + "/" + p.getString("key", "").orEmpty().trim()
@@ -1118,15 +1132,17 @@ jobs:
             }
 
             override fun onConnectionStarted(url: String) {}
-            override fun onConnectionSuccess() { reconnectAttempts = 0; say("Вы в эфире") }
+            override fun onConnectionSuccess() { reconnectAttempts = 0; reconnectScheduled = false; say("Вы в эфире") }
             override fun onConnectionFailed(reason: String) {
-              if (!running || stream == null) return
+              if (!running || stream == null || reconnectScheduled) return
               if (reconnectAttempts >= 5) { say("Не удалось восстановить соединение. Эфир остановлен."); stopSelf(); return }
               val delays = longArrayOf(2, 4, 8, 16, 30)
               val wait = delays[reconnectAttempts.coerceIn(delays.indices)]
               reconnectAttempts++
+              reconnectScheduled = true
               say("Связь потеряна. Повторное подключение через " + wait + " сек. (" + reconnectAttempts + "/5)")
               handler.postDelayed({
+                reconnectScheduled = false
                 val current = stream
                 if (running && current != null) {
                   try {
