@@ -83,8 +83,8 @@ jobs:
           import org.json.JSONObject
           import java.io.File
 
-          val DARK = Color.parseColor("#242C39")
-          val CREAM = Color.parseColor("#EBE8E3")
+          val DARK = Color.parseColor("#111821")
+          val CREAM = Color.parseColor("#F0F2F5")
 
           fun scenes(c: Context) = JSONArray(c.getSharedPreferences("s", 0).getString("scenes", """[{"name":"Игра","layers":[]}]""")!!)
 
@@ -190,7 +190,23 @@ jobs:
             private fun u(v: Int) = v * resources.displayMetrics.widthPixels / 756
             private fun contentWidth() = (resources.displayMetrics.widthPixels - 2 * u(24)).coerceAtLeast(u(280))
 
-            private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(34).toFloat() }
+            private fun box(color: Int) = GradientDrawable().apply {
+              cornerRadius = u(28).toFloat()
+              setColor(color)
+              setStroke(u(1), Color.parseColor("#35FFFFFF"))
+            }
+            private fun glassSurface() = GradientDrawable(
+              GradientDrawable.Orientation.TL_BR,
+              intArrayOf(Color.parseColor("#293747"), Color.parseColor("#1B2633"), Color.parseColor("#17212D"))
+            ).apply {
+              cornerRadius = u(30).toFloat()
+              setStroke(u(1), Color.parseColor("#536477"))
+            }
+            private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#AAB8C8")).apply {
+              gravity = Gravity.CENTER_VERTICAL or Gravity.START
+              letterSpacing = 0.12f
+              typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
 
             // Анимация включается только при ручном переключении вкладок.
             private var animateTabChange = false
@@ -262,7 +278,7 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(24), u(36), u(24), u(48)); clipChildren = false; clipToPadding = false }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(24), u(24), u(24), u(40)); clipChildren = false; clipToPadding = false }
               if (editing >= 0) editor(root) else {
                 root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(90), u(90)) }, contentWidth(), -2)
                 val tabs = row().apply { background = box(DARK).apply { setStroke(u(2), CREAM) }; setPadding(u(4), u(4), u(4), u(4)) }
@@ -279,7 +295,7 @@ jobs:
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackgroundColor(DARK); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
+              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0D141D"), Color.parseColor("#172433"), Color.parseColor("#101821")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
@@ -321,17 +337,13 @@ jobs:
                 }, contentWidth(), u(76), 10)
               }
               val live = StreamService.running
-              val panelBg = Color.parseColor("#1B2532")
-              val tileBg = Color.parseColor("#293747")
-              val mutedText = Color.parseColor("#AAB6C4")
+              val panelBg = Color.parseColor("#202D3B")
+              val tileBg = Color.parseColor("#2B3A4B")
+              val mutedText = Color.parseColor("#B7C2CF")
               val accent = Color.parseColor("#A9E8C4")
               val status = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                  cornerRadius = u(30).toFloat()
-                  setColor(panelBg)
-                  setStroke(u(1), Color.parseColor("#354457"))
-                }
+                background = glassSurface()
                 setPadding(u(26), u(24), u(26), u(24))
               }
               val statusTop = row()
@@ -396,21 +408,32 @@ jobs:
               }
               root.put(status, contentWidth(), -2, 28)
 
-              root.put(text("БЫСТРЫЕ ДЕЙСТВИЯ", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 22)
-              val quick = row()
-              quick.put(pill("Сцены", false) { tab = 1; render() }, 0, u(72), 0, 1f)
-              quick.put(pill("Чат", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
-              quick.put(pill("Микрофон", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
-              root.put(quick, contentWidth(), u(82), 8)
+              root.put(sectionTitle("БЫСТРЫЕ ДЕЙСТВИЯ"), contentWidth(), u(36), 24)
+              val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+              fun quickAction(label: String, detail: String, click: () -> Unit) {
+                val item = row().apply {
+                  background = glassSurface()
+                  setPadding(u(22), u(10), u(18), u(10))
+                }
+                item.put(text(label, 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, 0, u(32), 0, 1f)
+                item.put(text(detail + "  ›", 17, mutedText), -2, u(32))
+                item.setOnClickListener { click() }
+                quick.put(item, -1, u(64), 0)
+              }
+              quickAction("Сцены", "Управление") { tab = 1; render() }
+              quickAction("Чат", if (live) "Открыть" else "После запуска") { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
+              quickAction("Микрофон", if (live) "Включён / выкл." else "Настроить") { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
+              root.put(quick, contentWidth(), -2, 8)
               action(if (StreamService.recording) "■  ОСТАНОВИТЬ ЗАПИСЬ" else "●  ЗАПИСАТЬ ЭФИР В ГАЛЕРЕЮ") {
                 if (live) sendBroadcast(Intent("my.stream.TOGGLE_RECORD"))
                 else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show()
               }
 
-              root.put(text("ПРОФИЛЬ ЭФИРА", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 18)
-              val profiles = row()
+              root.put(sectionTitle("ПРОФИЛЬ ЭФИРА"), contentWidth(), u(36), 24)
+              val profiles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
               listOf("Качество", "Баланс", "Производительность").forEachIndexed { index, name ->
-                profiles.put(pill(name, prefs.getString("profile", "Баланс") == name) {
+                val selected = prefs.getString("profile", "Баланс") == name
+                val p = pill((if (selected) "✓   " else "") + name, selected) {
                   val values = when (index) {
                     0 -> intArrayOf(2, 1, 4, 2)
                     1 -> intArrayOf(1, 1, 1, 1)
@@ -418,11 +441,12 @@ jobs:
                   }
                   prefs.edit().putString("profile", name).putInt("q", values[0]).putInt("f", values[1]).putInt("br", values[2]).putInt("d", values[3]).apply()
                   render()
-                }, 0, u(72), 0, 1f)
+                }
+                profiles.put(p, -1, u(58), 0)
               }
-              root.put(profiles, contentWidth(), u(82), 8)
+              root.put(profiles, contentWidth(), -2, 8)
 
-              root.put(text("НАСТРОЙКИ ТРАНСЛЯЦИИ", 22, CREAM).apply { gravity = Gravity.START }, contentWidth(), u(42), 18)
+              root.put(sectionTitle("НАСТРОЙКИ ТРАНСЛЯЦИИ"), contentWidth(), u(36), 24)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
                 val r = root.card()
                 r.put(icon(ic), u(40), u(40))
@@ -571,7 +595,7 @@ jobs:
             }
 
             private fun list(root: LinearLayout) {
-              root.put(text("СЦЕНЫ", 26, CREAM), -2, -2, 40)
+              root.put(sectionTitle("СЦЕНЫ"), contentWidth(), u(36), 24)
               val tools = row()
               tools.put(pill("Экспорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "wvn_scenes.json"), 4) }, 0, u(76), 10, 1f)
               tools.put(pill("Импорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json"), 5) }, 0, u(76), 10, 1f)
