@@ -91,7 +91,7 @@ jobs:
           val webWidgets = HashMap<String, WebView>()
           fun gif(l: JSONObject) = gifs.getOrPut(l.getString("value")) { Movie.decodeFile(l.getString("value")) }
           fun webWidget(c: Context, url: String, width: Int, height: Int): WebView {
-            val v = webWidgets.getOrPut(url) { WebView(c).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; setBackgroundColor(Color.TRANSPARENT); loadUrl(url) } }
+            val v = webWidgets.getOrPut(url) { WebView(c.applicationContext).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; setBackgroundColor(Color.TRANSPARENT); loadUrl(url) } }
             val w = width.coerceAtLeast(1); val h = height.coerceAtLeast(1)
             v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); v.layout(0, 0, w, h)
             return v
@@ -214,7 +214,10 @@ jobs:
               c.put(text("Отмена", 26, Color.GRAY).apply { setOnClickListener { d.dismiss() } }, -1, u(70), 8)
             }
             private fun change(f: (JSONArray) -> Unit) {
-              val a = scenes(this); f(a); prefs.edit().putString("scenes", a.toString()).apply(); render()
+              val a = scenes(this); f(a)
+              val next = a.toString(); val previous = prefs.getString("scenes", "") ?: ""
+              if (next != previous) { undoStack.addLast(previous); while (undoStack.size > 40) undoStack.removeFirst(); redoStack.clear(); prefs.edit().putString("scenes", next).apply() }
+              render()
             }
             private fun addLayer(type: String, value: String, size: Int) = change {
               it.getJSONObject(editing).getJSONArray("layers")
@@ -421,6 +424,11 @@ jobs:
               true
             }
             draw()
+            if ((0 until layers.length()).any { layers.getJSONObject(it).optString("type") == "gif" || layers.getJSONObject(it).optString("type") == "web" }) {
+              view.postDelayed(object : Runnable {
+                override fun run() { if (view.isAttachedToWindow) { draw(); view.postDelayed(this, 100) } }
+              }, 100)
+            }
             root.put(view, u(692), u(389), 30)
 
             root.put(text("+  Добавить источник", 28).apply {
@@ -537,6 +545,7 @@ jobs:
               } catch (e: Exception) { Toast.makeText(this, "Ошибка экспорта: " + e.message, Toast.LENGTH_LONG).show() }
               if (c == 5) try {
                 val imported = contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { JSONArray(it.readText()) } ?: throw IllegalArgumentException("Файл пуст")
+                for (i in 0 until imported.length()) { val item = imported.getJSONObject(i); require(item.has("name") && item.has("layers") && item.get("layers") is JSONArray) { "Неверный формат сцены" } }
                 val current = scenes(this); for (i in 0 until imported.length()) current.put(imported.getJSONObject(i))
                 prefs.edit().putString("scenes", current.toString()).apply()
                 Toast.makeText(this, "Импортировано сцен: " + imported.length(), Toast.LENGTH_SHORT).show(); render()
