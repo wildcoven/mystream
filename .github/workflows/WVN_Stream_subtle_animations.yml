@@ -211,6 +211,7 @@ jobs:
             // Графические кнопки WVN: отдельный фон, иконка и живой текст.
             private fun buttonAsset(label: String, iconId: Int, backgroundId: Int, height: Int = 76, textColor: Int = CREAM, click: () -> Unit) = row().apply {
               background = requireNotNull(getDrawable(backgroundId)).mutate()
+              minimumHeight = u(height)
               setPadding(u(20), u(10), u(18), u(10))
               isClickable = true
               isFocusable = true
@@ -703,9 +704,9 @@ jobs:
               }
               root.put(buttonAsset(if (live) "ОСТАНОВИТЬ ЭФИР" else "НАЧАТЬ ЭФИР", R.drawable.ic_play,
                 if (live) R.drawable.bg_btn_stop else R.drawable.bg_btn_start, 108, if (live) CREAM else DARK) {
-                if (live) { stopService(Intent(context, StreamService::class.java)); render() }
-                else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
-                else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(context, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
+                if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); render() }
+                else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
+                else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(this@MainActivity, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
               }, contentWidth(), u(108), 24)
             }
