@@ -16,6 +16,9 @@ jobs:
           (cd design/buttons && zip -q /tmp/wvn_button_design.zip *.xml)
           unzip -o /tmp/wvn_button_design.zip -d app/src/main/res/drawable
           unzip -o -j stream_overlay_icons.zip '*.png' -d app/src/main/res/drawable-nodpi
+          if [ -f wvn_button_assets.zip ]; then
+            unzip -o -j wvn_button_assets.zip '*.png' -d app/src/main/res/drawable-nodpi
+          fi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
@@ -230,6 +233,19 @@ jobs:
               text = t; setTextColor(c); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER
             }
             private fun icon(id: Int) = ImageView(this).apply { setImageResource(id) }
+            private fun imageButton(assetId: Int, label: String, height: Int, click: () -> Unit) = FrameLayout(this).apply {
+              val image = ImageView(this@MainActivity).apply {
+                setImageResource(assetId)
+                contentDescription = label
+                scaleType = ImageView.ScaleType.FIT_XY
+                adjustViewBounds = true
+              }
+              addView(image, FrameLayout.LayoutParams(-1, -1))
+              isClickable = true
+              isFocusable = true
+              minimumHeight = u(height)
+              setOnClickListener { click() }
+            }
             private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
               addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
@@ -702,8 +718,7 @@ jobs:
                 AlertDialog.Builder(this).setTitle("Последние эфиры").setMessage(if (lines.isEmpty()) "Завершённых трансляций пока нет" else lines.joinToString("\n"))
                   .setPositiveButton("Закрыть", null).show()
               }
-              root.put(buttonAsset(if (live) "ОСТАНОВИТЬ ЭФИР" else "НАЧАТЬ ЭФИР", R.drawable.ic_play,
-                if (live) R.drawable.bg_btn_stop else R.drawable.bg_btn_start, 108, if (live) CREAM else DARK) {
+              root.put(imageButton(if (live) R.drawable.btn_stop else R.drawable.btn_start, if (live) "Остановить эфир" else "Начать эфир", 108) {
                 if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); render() }
                 else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
                 else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(this@MainActivity, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
@@ -749,7 +764,7 @@ jobs:
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
                 root.put(r, contentWidth(), u(82), 10)
               }
-              root.put(buttonAsset("СОЗДАТЬ СЦЕНУ", R.drawable.ic_layers, R.drawable.bg_btn_add, 84, DARK) {
+              root.put(imageButton(R.drawable.btn_add, "Создать сцену", 84) {
                 menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                   val cover = listOf("", "Скоро начнём", "Перерыв")[m]
                   ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
@@ -830,7 +845,7 @@ jobs:
             }
             root.put(view, contentWidth(), u(389), 18)
 
-            root.put(buttonAsset("ДОБАВИТЬ ИСТОЧНИК", R.drawable.ic_layers, R.drawable.bg_btn_add, 82, DARK) {
+            root.put(imageButton(R.drawable.btn_add, "Добавить источник", 82) {
               menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Часы", "Бегущая строка", "Веб-страница")) {
                 sel = layers.length()
                 if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
