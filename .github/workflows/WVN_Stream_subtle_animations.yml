@@ -75,6 +75,8 @@ jobs:
           import android.view.ViewGroup
           import android.view.MotionEvent
           import android.widget.*
+          import android.webkit.WebView
+          import android.webkit.WebSettings
           import org.json.JSONArray
           import org.json.JSONObject
           import java.io.File
@@ -85,6 +87,15 @@ jobs:
           fun scenes(c: Context) = JSONArray(c.getSharedPreferences("s", 0).getString("scenes", """[{"name":"Игра","layers":[]}]""")!!)
 
           val images = HashMap<String, Bitmap?>()
+          val gifs = HashMap<String, Movie?>()
+          val webWidgets = HashMap<String, WebView>()
+          fun gif(l: JSONObject) = gifs.getOrPut(l.getString("value")) { Movie.decodeFile(l.getString("value")) }
+          fun webWidget(c: Context, url: String, width: Int, height: Int): WebView {
+            val v = webWidgets.getOrPut(url) { WebView(c).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE; setBackgroundColor(Color.TRANSPARENT); loadUrl(url) } }
+            val w = width.coerceAtLeast(1); val h = height.coerceAtLeast(1)
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); v.layout(0, 0, w, h)
+            return v
+          }
 
           fun textPaint(l: JSONObject, h: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = CREAM; textSize = h * l.getInt("size") / 400f; textAlign = Paint.Align.CENTER; setShadowLayer(6f, 0f, 2f, Color.BLACK)
@@ -100,13 +111,16 @@ jobs:
             val y = h * l.getInt("y") / 100f
             val bw: Float
             val bh: Float
-            if (l.getString("type") == "image") {
-              val img = picture(l)
-              bw = w * l.getInt("size") / 100f
-              bh = if (img == null) bw else bw * img.height / img.width
-            } else {
-              val p = textPaint(l, h)
-              bw = p.measureText(label(l, 0)); bh = p.textSize
+            when (l.getString("type")) {
+              "image", "gif" -> {
+                val img = if (l.getString("type") == "image") picture(l) else null
+                val movie = if (l.getString("type") == "gif") gif(l) else null
+                bw = w * l.getInt("size") / 100f
+                val iw = img?.width ?: movie?.width() ?: 1; val ih = img?.height ?: movie?.height() ?: 1
+                bh = bw * ih / iw
+              }
+              "web" -> { bw = w * l.getInt("size") / 100f; bh = bw * 9f / 16f }
+              else -> { val p = textPaint(l, h); bw = p.measureText(label(l, 0)); bh = p.textSize }
             }
             return RectF(x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2)
           }
@@ -130,11 +144,15 @@ jobs:
               val alpha = l.optInt("alpha", 100) * 255 / 100
               cv.save()
               cv.rotate(l.optInt("rot").toFloat(), r.centerX(), r.centerY())
-              if (l.getString("type") == "image") {
-                picture(l)?.let { cv.drawBitmap(it, null, r, Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }) }
-              } else {
-                val p = textPaint(l, h).apply { this.alpha = alpha }
-                cv.drawText(label(l, sec), r.centerX(), r.centerY() + p.textSize / 3, p)
+              when (l.getString("type")) {
+                "image" -> picture(l)?.let { cv.drawBitmap(it, null, r, Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }) }
+                "gif" -> gif(l)?.let { movie ->
+                  val duration = movie.duration().coerceAtLeast(100); movie.setTime((System.currentTimeMillis() % duration).toInt())
+                  cv.save(); cv.translate(r.left, r.top); cv.scale(r.width() / movie.width(), r.height() / movie.height())
+                  movie.draw(cv, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.alpha = alpha }); cv.restore()
+                }
+                "web" -> { val v = webWidget(c, l.getString("value"), r.width().toInt(), r.height().toInt()); cv.save(); cv.translate(r.left, r.top); v.draw(cv); cv.restore() }
+                else -> { val p = textPaint(l, h).apply { this.alpha = alpha }; cv.drawText(label(l, sec), r.centerX(), r.centerY() + p.textSize / 3, p) }
               }
               cv.restore()
             }
@@ -145,6 +163,8 @@ jobs:
             private val prefs by lazy { getSharedPreferences("s", 0) }
             private var tab = 0
             private var editing = -1
+            private val undoStack = java.util.ArrayDeque<String>()
+            private val redoStack = java.util.ArrayDeque<String>()
             private fun u(v: Int) = v * resources.displayMetrics.widthPixels / 756
 
             private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(34).toFloat() }
@@ -302,6 +322,10 @@ jobs:
 
             private fun list(root: LinearLayout) {
               root.put(text("СЦЕНЫ", 26, CREAM), -2, -2, 40)
+              val tools = row()
+              tools.put(pill("Экспорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "wvn_scenes.json"), 4) }, 0, u(76), 10, 1f)
+              tools.put(pill("Импорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json"), 5) }, 0, u(76), 10, 1f)
+              root.put(tools, u(692), u(86), 10)
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
@@ -346,8 +370,15 @@ jobs:
             val layers = scene.getJSONArray("layers")
             sel = sel.coerceIn(0, maxOf(0, layers.length() - 1))
             val cur = layers.optJSONObject(sel)
-            fun save() { prefs.edit().putString("scenes", all.toString()).apply() }
-            root.put(text("←   " + scene.getString("name"), 34, CREAM).apply { setOnClickListener { editing = -1; render() } }, -2, -2)
+            fun save() {
+              val next = all.toString(); val previous = prefs.getString("scenes", "") ?: ""
+              if (next != previous) { undoStack.addLast(previous); while (undoStack.size > 40) undoStack.removeFirst(); redoStack.clear(); prefs.edit().putString("scenes", next).apply() }
+            }
+            val toolbar = row()
+            toolbar.put(text("←  " + scene.getString("name"), 30, CREAM).apply { gravity = Gravity.START; setOnClickListener { editing = -1; render() } }, 0, u(72), 0, 1f)
+            toolbar.put(pill("↶", false) { if (undoStack.isNotEmpty()) { redoStack.addLast(prefs.getString("scenes", "") ?: ""); prefs.edit().putString("scenes", undoStack.removeLast()).apply(); render() } }, u(72), u(72))
+            toolbar.put(pill("↷", false) { if (redoStack.isNotEmpty()) { undoStack.addLast(prefs.getString("scenes", "") ?: ""); prefs.edit().putString("scenes", redoStack.removeLast()).apply(); render() } }, u(72), u(72))
+            root.put(toolbar, u(692), u(78))
 
             val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(Color.TRANSPARENT).apply { setStroke(u(2), CREAM) } }
             fun draw() {
@@ -372,7 +403,7 @@ jobs:
             }
             var mode = 0
             view.setOnTouchListener { v, e ->
-              if (cur == null) return@setOnTouchListener false
+              if (cur == null || cur.optBoolean("locked")) return@setOnTouchListener false
               v.parent.requestDisallowInterceptTouchEvent(true)
               val x = e.x * 640 / v.width
               val y = e.y * 360 / v.height
@@ -395,11 +426,13 @@ jobs:
             root.put(text("+  Добавить источник", 28).apply {
               background = box(CREAM)
               setOnClickListener {
-                menu("Добавить источник", listOf("Изображение", "Текст", "Таймер", "Видео, виджеты (скоро)")) {
+                menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Веб-страница")) {
                   sel = layers.length()
                   if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
-                  else if (it == 1) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
-                  else if (it == 2) addLayer("timer", "", 30)
+                  else if (it == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/gif"), 6)
+                  else if (it == 2) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
+                  else if (it == 3) addLayer("timer", "", 30)
+                  else if (it == 4) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(this, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
                 }
               }
             }, u(692), u(90), 20)
@@ -437,12 +470,13 @@ jobs:
             }
             for (n in 0 until layers.length()) {
               val l = layers.getJSONObject(n)
-              val name = mapOf("text" to "Текст", "timer" to "Таймер", "image" to "Изображение")[l.getString("type")]!!
+              val name = mapOf("text" to "Текст", "timer" to "Таймер", "image" to "Изображение", "gif" to "GIF", "web" to "Веб-страница")[l.getString("type")] ?: "Источник"
               val r = root.card(90)
               r.put(text((if (n == sel) "●  " else "") + name, 26).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
               r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 22).apply {
                 setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
-              }, u(105), -1)
+              }, u(88), -1)
+              r.put(text(if (l.optBoolean("locked")) "🔒" else "🔓", 20).apply { setOnClickListener { l.put("locked", !l.optBoolean("locked")); save(); render() } }, u(52), -1)
               r.put(text("↑", 30).apply {
                 setOnClickListener {
                   if (n > 0) {
@@ -492,11 +526,21 @@ jobs:
             override fun onActivityResult(c: Int, result: Int, data: Intent?) {
               if (result != RESULT_OK || data == null) return
               if (c == 2) startForegroundService(Intent(this, StreamService::class.java).putExtra("data", data).putExtra("code", result))
-              if (c == 3 && editing >= 0) {
-                val f = File(filesDir, "img${System.currentTimeMillis()}")
+              if ((c == 3 || c == 6) && editing >= 0) {
+                val f = File(filesDir, (if (c == 6) "gif" else "img") + System.currentTimeMillis() + (if (c == 6) ".gif" else ".img"))
                 contentResolver.openInputStream(data.data!!)?.use { i -> f.outputStream().use { i.copyTo(it) } }
-                addLayer("image", f.path, 30)
+                addLayer(if (c == 6) "gif" else "image", f.path, 30)
               }
+              if (c == 4) try {
+                contentResolver.openOutputStream(data.data!!)?.use { it.write(scenes(this).toString(2).toByteArray(Charsets.UTF_8)) }
+                Toast.makeText(this, "Сцены экспортированы", Toast.LENGTH_SHORT).show()
+              } catch (e: Exception) { Toast.makeText(this, "Ошибка экспорта: " + e.message, Toast.LENGTH_LONG).show() }
+              if (c == 5) try {
+                val imported = contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use { JSONArray(it.readText()) } ?: throw IllegalArgumentException("Файл пуст")
+                val current = scenes(this); for (i in 0 until imported.length()) current.put(imported.getJSONObject(i))
+                prefs.edit().putString("scenes", current.toString()).apply()
+                Toast.makeText(this, "Импортировано сцен: " + imported.length(), Toast.LENGTH_SHORT).show(); render()
+              } catch (e: Exception) { Toast.makeText(this, "Ошибка импорта JSON: " + e.message, Toast.LENGTH_LONG).show() }
             }
           }
           EOF
@@ -583,7 +627,7 @@ jobs:
                   override fun run() {
                     val p2 = getSharedPreferences("s", MODE_PRIVATE)
                     val sec = (System.currentTimeMillis() - start) / 1000
-                    val now = "" + p2.getString("scenes", "") + p2.getInt("cur", 0) + sec
+                    val now = "" + p2.getString("scenes", "") + p2.getInt("cur", 0) + (System.currentTimeMillis() / 100L)
                     if (now != last) {
                       last = now
                       filter.setImage(overlay(this@StreamService, w, h, sec))
