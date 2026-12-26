@@ -296,26 +296,73 @@ jobs:
                 }, u(692), u(76), 10)
               }
               val live = StreamService.running
+              val panelBg = Color.parseColor("#1B2532")
+              val tileBg = Color.parseColor("#293747")
+              val mutedText = Color.parseColor("#AAB6C4")
+              val accent = Color.parseColor("#A9E8C4")
               val status = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = box(CREAM); setPadding(u(28), u(22), u(28), u(22))
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                  cornerRadius = u(30).toFloat()
+                  setColor(panelBg)
+                  setStroke(u(1), Color.parseColor("#354457"))
+                }
+                setPadding(u(26), u(24), u(26), u(24))
               }
-              status.put(text(if (live) "●  В ЭФИРЕ" else "●  ГОТОВ К ЭФИРУ", 25, if (live) Color.rgb(35,130,75) else DARK).apply { gravity = Gravity.START }, -1, u(42))
+              val statusTop = row()
+              statusTop.put(text("ТРАНСЛЯЦИЯ", 19, mutedText).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                typeface = Typeface.DEFAULT_BOLD
+              }, 0, u(42), 0, 1f)
+              val liveBadge = text(if (live) "●  В ЭФИРЕ" else "●  НЕ В ЭФИРЕ", 17,
+                if (live) accent else Color.parseColor("#C4CCD5")).apply {
+                background = GradientDrawable().apply {
+                  cornerRadius = u(30).toFloat()
+                  setColor(if (live) Color.parseColor("#263F37") else tileBg)
+                  setStroke(u(1), if (live) Color.parseColor("#47745F") else Color.parseColor("#465568"))
+                }
+                setPadding(u(16), u(8), u(16), u(8))
+              }
+              statusTop.put(liveBadge, -2, u(44))
+              status.put(statusTop, -1, u(48))
               val elapsed = if (live && StreamService.startedAt > 0L) ((System.currentTimeMillis() - StreamService.startedAt) / 1000L) else 0L
-              val timerLabel = text("%02d:%02d:%02d".format(elapsed / 3600, elapsed / 60 % 60, elapsed % 60), 38).apply { gravity = Gravity.START }
-              status.put(timerLabel, -1, u(54), 4)
-              val stats = row()
-              val bitrateLabel = small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18)
-              stats.put(bitrateLabel, 0, u(58), 0, 1f)
-              stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
-              stats.put(small("Целевой FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
-              status.put(stats, -1, u(64), 8)
+              status.put(text("ВРЕМЯ В ЭФИРЕ", 16, mutedText).apply {
+                gravity = Gravity.START
+                letterSpacing = 0.08f
+              }, -1, u(28), 12)
+              val timerLabel = text("%02d:%02d:%02d".format(elapsed / 3600, elapsed / 60 % 60, elapsed % 60), 48, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                letterSpacing = 0.03f
+              }
+              status.put(timerLabel, -1, u(66), 0)
+              val stats = row().apply { gravity = Gravity.CENTER_VERTICAL }
+              val bitrateLabel = text(if (live) StreamService.currentKbps.toString() else "—", 25, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.DEFAULT_BOLD
+              }
+              fun metric(title: String, value: View): LinearLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = box(tileBg)
+                setPadding(u(14), u(12), u(8), u(12))
+                addView(text(title, 14, mutedText).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(-1, u(25)))
+                addView(value, LinearLayout.LayoutParams(-1, u(38)))
+              }
+              stats.put(metric("БИТРЕЙТ · КБИТ/С", bitrateLabel), 0, u(72), 0, 1f)
+              stats.put(metric("ЦЕЛЬ · КБИТ/С", text(
+                if (live) StreamService.targetKbps.toString() else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString(),
+                25, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }), 0, u(72), u(8), 1f)
+              stats.put(metric("ЦЕЛЕВОЙ FPS", text(
+                if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString(),
+                25, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }), 0, u(72), u(8), 1f)
+              status.put(stats, -1, u(76), 18)
               if (live) {
                 val ticker = object : Runnable {
                   override fun run() {
                     if (StreamService.running && root.isAttachedToWindow) {
                       val sec = ((System.currentTimeMillis() - StreamService.startedAt) / 1000L).coerceAtLeast(0L)
                       timerLabel.text = "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
-                      bitrateLabel.text = "Битрейт\n" + StreamService.currentKbps + " кбит/с"
+                      bitrateLabel.text = StreamService.currentKbps.toString()
                       root.postDelayed(this, 1000)
                     }
                   }
