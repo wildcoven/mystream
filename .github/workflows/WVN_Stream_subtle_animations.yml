@@ -11,7 +11,8 @@ jobs:
         with: { gradle-version: '8.13' }
       - name: Create project
         run: |
-          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi
+          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi app/src/main/assets/design
+          cp -R design/. app/src/main/assets/design/
           unzip -o -j stream_overlay_icons.zip '*.png' -d app/src/main/res/drawable-nodpi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -183,6 +184,9 @@ jobs:
 
           class MainActivity : Activity() {
             private val prefs by lazy { getSharedPreferences("s", 0) }
+            private val design by lazy { JSONObject(assets.open("design/ui.json").bufferedReader().use { it.readText() }) }
+            private fun designInt(section: String, key: String, fallback: Int) = design.optJSONObject(section)?.optInt(key, fallback) ?: fallback
+            private fun designColor(key: String, fallback: String) = try { Color.parseColor(design.optJSONObject("theme")?.optString(key, fallback) ?: fallback) } catch (_: Exception) { Color.parseColor(fallback) }
             private var tab = 0
             private var editing = -1
             private val undoStack = java.util.ArrayDeque<String>()
@@ -278,24 +282,24 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(24), u(24), u(24), u(40)); clipChildren = false; clipToPadding = false }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pageBottomPadding", 40))); clipChildren = false; clipToPadding = false }
               if (editing >= 0) editor(root) else {
-                root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(90), u(90)) }, contentWidth(), -2)
+                root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(designInt("main", "logoSize", 90)), u(designInt("main", "logoSize", 90))) }, contentWidth(), -2)
                 val tabs = row().apply { background = box(DARK).apply { setStroke(u(2), CREAM) }; setPadding(u(4), u(4), u(4), u(4)) }
                 listOf(R.drawable.ic_play to "PLAY", R.drawable.ic_layers to "СЦЕНЫ", R.drawable.ic_settings to "НАСТРОЙКИ").forEachIndexed { n, t ->
                   val on = n == tab
                   val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
                   if (on) c.background = box(CREAM)
-                  c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(50), u(50))
-                  c.put(text(t.second, 19, if (on) DARK else CREAM), -2, -2)
+                  c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(designInt("main", "navigationIconSize", 50)), u(designInt("main", "navigationIconSize", 50)))
+                  c.put(text(t.second, designInt("main", "navigationLabelSize", 19), if (on) DARK else CREAM), -2, -2)
                   c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
                   tabs.put(c, 0, -1, 0, 1f)
                 }
-                root.put(tabs, u(640), u(92), 10)
+                root.put(tabs, u(640), u(designInt("main", "navigationHeight", 92)), designInt("main", "navigationTopMargin", 10))
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0D141D"), Color.parseColor("#172433"), Color.parseColor("#101821")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
+              setContentView(ScrollView(this).apply { id = 7; setBackground(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(designColor("backgroundTop", "#0D141D"), designColor("backgroundMiddle", "#172433"), designColor("backgroundBottom", "#101821")))); isFillViewport = true; clipToPadding = false; addView(root, ViewGroup.LayoutParams(-1, -2)); post { scrollTo(0, old) } })
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
@@ -344,7 +348,7 @@ jobs:
               val status = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = glassSurface()
-                setPadding(u(26), u(24), u(26), u(24))
+                setPadding(u(designInt("dashboard", "cardPaddingHorizontal", 26)), u(designInt("dashboard", "cardPaddingVertical", 24)), u(designInt("dashboard", "cardPaddingHorizontal", 26)), u(designInt("dashboard", "cardPaddingVertical", 24)))
               }
               val statusTop = row()
               statusTop.put(text("ТРАНСЛЯЦИЯ", 19, mutedText).apply {
@@ -406,9 +410,9 @@ jobs:
                 }
                 timerLabel.post(ticker)
               }
-              root.put(status, contentWidth(), -2, 28)
+              root.put(status, contentWidth(), -2, designInt("dashboard", "cardTopMargin", 28))
 
-              root.put(sectionTitle("БЫСТРЫЕ ДЕЙСТВИЯ"), contentWidth(), u(36), 24)
+              root.put(sectionTitle("БЫСТРЫЕ ДЕЙСТВИЯ"), contentWidth(), u(36), designInt("dashboard", "sectionTopMargin", 24))
               val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
               fun quickAction(label: String, detail: String, click: () -> Unit) {
                 val item = row().apply {
@@ -418,7 +422,7 @@ jobs:
                 item.put(text(label, 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, 0, u(32), 0, 1f)
                 item.put(text(detail + "  ›", 17, mutedText), -2, u(32))
                 item.setOnClickListener { click() }
-                quick.put(item, -1, u(64), 0)
+                quick.put(item, -1, u(designInt("dashboard", "quickActionHeight", 64)), 0)
               }
               quickAction("Сцены", "Управление") { tab = 1; render() }
               quickAction("Чат", if (live) "Открыть" else "После запуска") { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
