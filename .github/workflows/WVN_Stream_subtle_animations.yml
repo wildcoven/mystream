@@ -293,6 +293,7 @@ jobs:
                     if (StreamService.running && root.isAttachedToWindow) {
                       val sec = ((System.currentTimeMillis() - StreamService.startedAt) / 1000L).coerceAtLeast(0L)
                       timerLabel.text = "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60)
+                      bitrateLabel.text = "Битрейт\n" + StreamService.currentKbps + " кбит/с"
                       root.postDelayed(this, 1000)
                     }
                   }
@@ -300,7 +301,8 @@ jobs:
                 timerLabel.post(ticker)
               }
               val stats = row()
-              stats.put(small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18), 0, u(58), 0, 1f)
+              val bitrateLabel = small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18)
+              stats.put(bitrateLabel, 0, u(58), 0, 1f)
               stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
               stats.put(small("Целевой FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
               status.put(stats, -1, u(64), 8)
