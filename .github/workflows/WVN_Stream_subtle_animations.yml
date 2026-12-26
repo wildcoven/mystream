@@ -46,7 +46,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
             <application android:label="WVN Stream" android:theme="@android:style/Theme.Material.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+              <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
@@ -280,9 +280,11 @@ jobs:
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
               }
               item("Канал для чата: " + prefs.getString("channel", "")) {
-                ask("Ваш ник на Twitch", prefs.getString("channel", "")!!) { prefs.edit().putString("channel", it.trim().lowercase()).apply(); render() }
+                ask("Название канала Twitch", prefs.getString("channel", "")!!) { prefs.edit().putString("channel", it.trim().lowercase()).apply(); render() }
               }
-              root.put(text("Версия приложения: 2.4", 28, CREAM), -2, -2, 60)
+              item("Наш Telegram  ↗") { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/WVNapk"))) }
+              item("Скрыть WVN Stream") { moveTaskToBack(true) }
+              root.put(text("Версия приложения: 2.5", 28, CREAM), -2, -2, 60)
             }
 
             private fun play(root: LinearLayout) {
@@ -408,6 +410,14 @@ jobs:
               choice(R.drawable.ic_fps, "FPS", "f", listOf("30", "60"), 0)
               choice(R.drawable.ic_delay, "Задержка эфира", "d", listOf("0 сек", "5 сек", "10 сек", "30 сек", "60 сек"), 0)
               choice(R.drawable.ic_bitrate, "Битрейт, кбит/с", "br", listOf("1500", "2500", "3500", "4500", "6000"), 1)
+              choice(R.drawable.ic_quality, "Ориентация эфира", "orientation", listOf("Горизонтальная", "Вертикальная"), 0)
+              action("АВТОБИТРЕЙТ: " + if (prefs.getBoolean("autoBitrate", true)) "ВКЛ" else "ВЫКЛ") {
+                prefs.edit().putBoolean("autoBitrate", !prefs.getBoolean("autoBitrate", true)).apply(); render()
+              }
+              action("ШУМОПОДАВЛЕНИЕ: " + if (prefs.getBoolean("noiseSuppressor", true)) "ВКЛ" else "ВЫКЛ") {
+                prefs.edit().putBoolean("noiseSuppressor", !prefs.getBoolean("noiseSuppressor", true)).apply()
+                Toast.makeText(this, "Настройка применится к следующему эфиру", Toast.LENGTH_SHORT).show(); render()
+              }
 
               val audio = root.card()
               audio.put(icon(R.drawable.ic_mic), u(40), u(40))
@@ -421,10 +431,22 @@ jobs:
                 })
               }, 0, -2, 0, 1f)
 
+              val server = root.card()
+              server.put(icon(R.drawable.ic_key), u(40), u(40))
+              server.put(EditText(this).apply {
+                hint = "RTMP-АДРЕС СЕРВЕРА"; setHintTextColor(Color.GRAY); setTextColor(DARK); background = null
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                setTextSize(0, u(19).toFloat()); setText(prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app"))
+                addTextChangedListener(object : android.text.TextWatcher {
+                  override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("rtmpServer", s.toString().trim()).apply() }
+                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, count: Int) {}
+                  override fun onTextChanged(s: CharSequence, a: Int, b: Int, count: Int) {}
+                })
+              }, 0, -2, 0, 1f)
               val key = root.card()
               key.put(icon(R.drawable.ic_key), u(40), u(40))
               key.put(EditText(this).apply {
-                hint = "КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(DARK); background = null
+                hint = "КЛЮЧ ТРАНСЛЯЦИИ"; setHintTextColor(Color.GRAY); setTextColor(DARK); background = null
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setTextSize(0, u(22).toFloat()); setText(prefs.getString("key", ""))
                 addTextChangedListener(object : android.text.TextWatcher {
@@ -436,7 +458,9 @@ jobs:
 
               action("ПРОВЕРИТЬ ГОТОВНОСТЬ К ЭФИРУ") {
                 val checks = mutableListOf<String>()
-                checks.add(if (prefs.getString("key", "").isNullOrBlank()) "✕ Не указан ключ Twitch" else "✓ Ключ Twitch указан")
+                val endpoint = prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty()
+                checks.add(if (endpoint.startsWith("rtmp://") || endpoint.startsWith("rtmps://")) "✓ Адрес RTMP указан" else "✕ Проверьте адрес RTMP")
+                checks.add(if (prefs.getString("key", "").isNullOrBlank()) "✕ Не указан ключ трансляции" else "✓ Ключ трансляции указан")
                 checks.add(if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) "✓ Разрешён микрофон" else "✕ Нет разрешения на микрофон")
                 checks.add(if (scenes(this).length() > 0) "✓ Есть сцена" else "✕ Нет сцен")
                 checks.add(if (android.provider.Settings.canDrawOverlays(this)) "✓ Плавающая панель разрешена" else "○ Плавающая панель не разрешена")
@@ -474,7 +498,8 @@ jobs:
                 isClickable = true
                 setOnClickListener {
                   if (live) { stopService(Intent(context, StreamService::class.java)); render() }
-                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", Toast.LENGTH_LONG).show()
+                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
+                  else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(context, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
                   else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
                 }
               }, contentWidth(), u(108), 24)
@@ -790,10 +815,12 @@ jobs:
                   .getMediaProjection(i.getIntExtra("code", 0), data)!!
                 val s = GenericStream(baseContext, this, NoVideoSource(), MicrophoneSource())
                 stream = s
-                val (w, h) = listOf(854 to 480, 1280 to 720, 1920 to 1080)[p.getInt("q", 1)]
+                val portrait = p.getInt("orientation", 0) == 1
+                val sizes = if (portrait) listOf(480 to 854, 720 to 1280, 1080 to 1920) else listOf(854 to 480, 1280 to 720, 1920 to 1080)
+                val (w, h) = sizes[p.getInt("q", 1).coerceIn(sizes.indices)]
                 val fps = listOf(30, 60)[p.getInt("f", 0)]
                 val bitrate = listOf(1500, 2500, 3500, 4500, 6000)[p.getInt("br", 1)] * 1000
-                if (!(s.prepareVideo(w, h, bitrate, fps = fps) && s.prepareAudio(44100, true, 128000))) {
+                if (!(s.prepareVideo(w, h, bitrate, fps = fps) && s.prepareAudio(44100, true, 128000, echoCanceler = true, noiseSuppressor = p.getBoolean("noiseSuppressor", true)))) {
                   say("Телефон не поддерживает эти настройки"); stopSelf(); return START_NOT_STICKY
                 }
                 s.getGlInterface().setForceRender(true, fps)
@@ -803,6 +830,11 @@ jobs:
                 this.audio = audio
                 target = bitrate / 1000
                 targetKbps = target
+                streamEndpoint = p.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().trim().trimEnd('/') + "/" + p.getString("key", "").orEmpty().trim()
+                reconnectAttempts = 0
+                activeBitrate = bitrate
+                weakSamples = 0
+                strongSamples = 0
                 targetFps = fps
                 startedAt = System.currentTimeMillis()
                 currentKbps = 0L
@@ -813,7 +845,7 @@ jobs:
                   s.getStreamClient().resizeCache((delay + 5) * (fps + 50))
                   s.getStreamClient().setDelay(delay * 1000L)
                 }
-                s.startStream("rtmp://live.twitch.tv/app/" + p.getString("key", ""))
+                s.startStream(streamEndpoint)
                 running = true
                 if (android.provider.Settings.canDrawOverlays(this)) showButton()
                 val filter = ImageObjectFilterRender()
