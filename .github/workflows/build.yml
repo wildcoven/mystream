@@ -28,7 +28,7 @@ jobs:
           android {
             namespace 'my.stream'
             compileSdk 36
-            defaultConfig { applicationId 'my.stream'; minSdk 29; targetSdk 35; versionCode 1; versionName '1.0' }
+            defaultConfig { applicationId 'my.stream'; minSdk 29; targetSdk 35; versionCode 2; versionName '1.1' }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = '17' }
           }
@@ -59,43 +59,66 @@ jobs:
           import android.Manifest
           import android.app.Activity
           import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
           import android.media.projection.MediaProjectionManager
           import android.os.Bundle
           import android.text.InputType
+          import android.view.View
           import android.widget.*
 
           class MainActivity : Activity() {
             private lateinit var key: EditText
             private lateinit var quality: Spinner
             private lateinit var fps: Spinner
+            private lateinit var delay: Spinner
             private lateinit var bitrate: EditText
+            private val delays = listOf(0, 5, 10, 30, 60)
+            private val prefs by lazy { getSharedPreferences("s", MODE_PRIVATE) }
+
+            private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+            private fun bg(color: String) = GradientDrawable().apply { setColor(Color.parseColor(color)); cornerRadius = dp(14).toFloat() }
 
             override fun onCreate(b: Bundle?) {
               super.onCreate(b)
-              val prefs = getSharedPreferences("s", MODE_PRIVATE)
-              val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 96, 48, 48) }
-              fun label(t: String) = box.addView(TextView(this).apply { text = t })
-              fun spinner(items: List<String>, sel: Int) = Spinner(this).apply {
-                adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, items)
-                setSelection(sel); box.addView(this)
+              val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(48), dp(20), dp(32)) }
+              fun add(v: View, top: Int) = box.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
+              fun title(t: String, size: Float, color: String, top: Int) =
+                add(TextView(this).apply { text = t; textSize = size; setTextColor(Color.parseColor(color)) }, top)
+              fun card(v: View) { v.background = bg("#1C1B29"); v.setPadding(dp(14), dp(14), dp(14), dp(14)); add(v, 6) }
+              fun spinner(label: String, items: List<String>, name: String, def: Int) = Spinner(this).also {
+                title(label, 13f, "#9C99B5", 18)
+                it.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+                it.setSelection(prefs.getInt(name, def)); card(it)
               }
-              label("Ключ трансляции Twitch")
+              fun button(t: String, color: String, top: Int, click: () -> Unit) = add(Button(this).apply {
+                text = t; textSize = 16f; setTextColor(Color.WHITE); background = bg(color); setOnClickListener { click() }
+              }, top)
+
+              title("MY STREAM", 28f, "#A970FF", 0)
+              title("Трансляция на Twitch", 14f, "#9C99B5", 2)
+              title("Ключ трансляции", 13f, "#9C99B5", 18)
               key = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setText(prefs.getString("key", "")); box.addView(this)
+                setTextColor(Color.WHITE); setText(prefs.getString("key", ""))
               }
-              label("Качество"); quality = spinner(listOf("480p", "720p", "1080p"), 1)
-              label("FPS"); fps = spinner(listOf("30", "60"), 0)
-              label("Битрейт, кбит/с")
-              bitrate = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText("3500"); box.addView(this) }
-              box.addView(Button(this).apply { text = "Начать эфир"; setOnClickListener {
-                prefs.edit().putString("key", key.text.toString().trim()).apply()
+              card(key)
+              quality = spinner("Качество", listOf("480p", "720p", "1080p"), "q", 1)
+              fps = spinner("FPS", listOf("30", "60"), "f", 0)
+              delay = spinner("Задержка эфира", delays.map { if (it == 0) "Без задержки" else "$it секунд" }, "d", 0)
+              title("Битрейт, кбит/с", 13f, "#9C99B5", 18)
+              bitrate = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Color.WHITE); setText(prefs.getString("b", "3500"))
+              }
+              card(bitrate)
+              button("НАЧАТЬ ЭФИР", "#9146FF", 28) {
+                prefs.edit().putString("key", key.text.toString().trim()).putString("b", bitrate.text.toString())
+                  .putInt("q", quality.selectedItemPosition).putInt("f", fps.selectedItemPosition)
+                  .putInt("d", delay.selectedItemPosition).apply()
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
-              } })
-              box.addView(Button(this).apply { text = "Остановить"; setOnClickListener {
-                stopService(Intent(context, StreamService::class.java))
-              } })
-              setContentView(ScrollView(this).apply { addView(box) })
+              }
+              button("ОСТАНОВИТЬ", "#3A3850", 10) { stopService(Intent(this, StreamService::class.java)) }
+              setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0E0E16")); addView(box) })
             }
 
             override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
@@ -112,6 +135,7 @@ jobs:
                 .putExtra("key", key.text.toString().trim())
                 .putExtra("w", w).putExtra("h", h)
                 .putExtra("fps", fps.selectedItem.toString().toInt())
+                .putExtra("delay", delays[delay.selectedItemPosition])
                 .putExtra("br", (bitrate.text.toString().toIntOrNull() ?: 3500).coerceIn(500, 6000) * 1000))
             }
           }
@@ -158,6 +182,11 @@ jobs:
                 s.getGlInterface().setForceRender(true, fps)
                 s.changeVideoSource(ScreenSource(applicationContext, projection))
                 s.changeAudioSource(MixAudioSource(projection))
+                val delay = i.getIntExtra("delay", 0)
+                if (delay > 0) {
+                  s.getStreamClient().resizeCache((delay + 5) * (fps + 50))
+                  s.getStreamClient().setDelay(delay * 1000L)
+                }
                 s.startStream("rtmp://live.twitch.tv/app/" + i.getStringExtra("key"))
               } catch (e: Exception) { say("Ошибка: " + e.message); stopSelf() }
               return START_NOT_STICKY
