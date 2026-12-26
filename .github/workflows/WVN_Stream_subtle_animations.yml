@@ -439,11 +439,49 @@ jobs:
               val l = layers.getJSONObject(n)
               val name = mapOf("text" to "Текст", "timer" to "Таймер", "image" to "Изображение")[l.getString("type")]!!
               val r = root.card(90)
-              r.put(text((if (n == sel) "●  " else "") + name, 28).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
-              r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
+              r.put(text((if (n == sel) "●  " else "") + name, 26).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+              r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 22).apply {
                 setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
-              }, u(120), -1)
-              r.put(text("✕", 34).apply { setOnClickListener { layers.remove(n); save(); render() } }, u(70), -1)
+              }, u(105), -1)
+              r.put(text("↑", 30).apply {
+                setOnClickListener {
+                  if (n > 0) {
+                    val moved = JSONObject(l.toString())
+                    layers.remove(n)
+                    layers.put(n - 1, moved)
+                    sel = n - 1
+                    save(); render()
+                  }
+                }
+              }, u(48), -1)
+              r.put(text("↓", 30).apply {
+                setOnClickListener {
+                  if (n < layers.length() - 1) {
+                    val moved = JSONObject(l.toString())
+                    layers.remove(n)
+                    layers.put(n + 1, moved)
+                    sel = n + 1
+                    save(); render()
+                  }
+                }
+              }, u(48), -1)
+              r.put(text("⧉", 28).apply {
+                setOnClickListener {
+                  val copy = JSONObject(l.toString())
+                  copy.put("x", (copy.optInt("x", 50) + 3).coerceIn(0, 100))
+                  copy.put("y", (copy.optInt("y", 50) + 3).coerceIn(0, 100))
+                  layers.put(copy)
+                  sel = layers.length() - 1
+                  save(); render()
+                }
+              }, u(48), -1)
+              r.put(text("✕", 30).apply {
+                setOnClickListener {
+                  layers.remove(n)
+                  sel = (n - 1).coerceAtLeast(0)
+                  save(); render()
+                }
+              }, u(48), -1)
               r.setOnClickListener { sel = n; render() }
             }
           }
