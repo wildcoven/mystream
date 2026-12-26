@@ -287,6 +287,12 @@ jobs:
               val elapsed = if (live && StreamService.startedAt > 0L) ((System.currentTimeMillis() - StreamService.startedAt) / 1000L) else 0L
               val timerLabel = text("%02d:%02d:%02d".format(elapsed / 3600, elapsed / 60 % 60, elapsed % 60), 38).apply { gravity = Gravity.START }
               status.put(timerLabel, -1, u(54), 4)
+              val stats = row()
+              val bitrateLabel = small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18)
+              stats.put(bitrateLabel, 0, u(58), 0, 1f)
+              stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
+              stats.put(small("Целевой FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
+              status.put(stats, -1, u(64), 8)
               if (live) {
                 val ticker = object : Runnable {
                   override fun run() {
@@ -300,12 +306,6 @@ jobs:
                 }
                 timerLabel.post(ticker)
               }
-              val stats = row()
-              val bitrateLabel = small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18)
-              stats.put(bitrateLabel, 0, u(58), 0, 1f)
-              stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
-              stats.put(small("Целевой FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
-              status.put(stats, -1, u(64), 8)
               root.put(status, u(692), -2, 28)
 
               root.put(text("БЫСТРЫЕ ДЕЙСТВИЯ", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 22)
