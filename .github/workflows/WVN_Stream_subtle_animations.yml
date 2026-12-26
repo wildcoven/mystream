@@ -273,54 +273,132 @@ jobs:
             }
 
             private fun play(root: LinearLayout) {
+              fun small(t: String, size: Int = 20) = text(t, size, DARK)
+              fun action(t: String, click: () -> Unit) {
+                root.put(text(t, 22).apply { background = box(CREAM); setOnClickListener { click() } }, u(692), u(76), 10)
+              }
               val live = StreamService.running
-              root.put(text(if (live) "((●))   ОСТАНОВИТЬ" else "((●))   НАЧАТЬ ЭФИР", 34).apply {
-                background = box(CREAM)
-                setOnClickListener {
-                  if (live) { stopService(Intent(context, StreamService::class.java)); StreamService.running = false; render() }
-                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", 0).show()
-                  else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
-                }
-              }, u(692), u(108), 60)
-              root.put(text("НАСТРОЙКИ", 24, CREAM), -2, -2, 40)
+              val status = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = box(CREAM); setPadding(u(28), u(22), u(28), u(22))
+              }
+              status.put(text(if (live) "●  В ЭФИРЕ" else "●  ГОТОВ К ЭФИРУ", 25, if (live) Color.rgb(35,130,75) else DARK).apply { gravity = Gravity.START }, -1, u(42))
+              val elapsed = if (live && StreamService.startedAt > 0L) ((System.currentTimeMillis() - StreamService.startedAt) / 1000L) else 0L
+              status.put(text("%02d:%02d:%02d".format(elapsed / 3600, elapsed / 60 % 60, elapsed % 60), 38).apply { gravity = Gravity.START }, -1, u(54), 4)
+              val stats = row()
+              stats.put(small("Битрейт\n${if (live) StreamService.currentKbps.toString() + " кбит/с" else "—"}", 18), 0, u(58), 0, 1f)
+              stats.put(small("Цель\n${if (live) StreamService.targetKbps.toString() + " кбит/с" else listOf(1500,2500,3500,4500,6000)[prefs.getInt("br",1)].toString() + " кбит/с"}", 18), 0, u(58), 0, 1f)
+              stats.put(small("FPS\n${if (live) StreamService.targetFps.toString() else listOf(30,60)[prefs.getInt("f",0)].toString()}", 18), 0, u(58), 0, 1f)
+              status.put(stats, -1, u(64), 8)
+              root.put(status, u(692), -2, 28)
+
+              root.put(text("БЫСТРЫЕ ДЕЙСТВИЯ", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 22)
+              val quick = row()
+              quick.put(pill("Сцены", false) { tab = 1; render() }, 0, u(72), 0, 1f)
+              quick.put(pill("Чат", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
+              quick.put(pill("Микрофон", false) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }, 0, u(72), 0, 1f)
+              root.put(quick, u(692), u(82), 8)
+
+              root.put(text("ПРОФИЛЬ ЭФИРА", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 18)
+              val profiles = row()
+              listOf("Качество", "Баланс", "Производительность").forEachIndexed { index, name ->
+                profiles.put(pill(name, prefs.getString("profile", "Баланс") == name) {
+                  val values = when (index) {
+                    0 -> intArrayOf(2, 1, 4, 2)
+                    1 -> intArrayOf(1, 1, 1, 1)
+                    else -> intArrayOf(0, 0, 0, 0)
+                  }
+                  prefs.edit().putString("profile", name).putInt("q", values[0]).putInt("f", values[1]).putInt("br", values[2]).putInt("d", values[3]).apply()
+                  render()
+                }, 0, u(72), 0, 1f)
+              }
+              root.put(profiles, u(692), u(82), 8)
+
+              root.put(text("НАСТРОЙКИ ТРАНСЛЯЦИИ", 22, CREAM).apply { gravity = Gravity.START }, u(692), u(42), 18)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
                 val r = root.card()
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
-                r.put(text(items[prefs.getInt(key, def)] + "   ›"), -2, -2)
-                r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).apply(); render() } }
+                r.put(text(items[prefs.getInt(key, def).coerceIn(items.indices)] + "   ›"), -2, -2)
+                r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).putString("profile", "Пользовательский").apply(); render() } }
               }
               choice(R.drawable.ic_quality, "Качество", "q", listOf("480p", "720p", "1080p"), 1)
               choice(R.drawable.ic_fps, "FPS", "f", listOf("30", "60"), 0)
               choice(R.drawable.ic_delay, "Задержка эфира", "d", listOf("0 сек", "5 сек", "10 сек", "30 сек", "60 сек"), 0)
               choice(R.drawable.ic_bitrate, "Битрейт, кбит/с", "br", listOf("1500", "2500", "3500", "4500", "6000"), 1)
-              fun volume(ic: Int, name: String, key: String) {
-                val r = root.card()
-                r.put(icon(ic), u(40), u(40))
-                r.put(text("   $name", 20), u(270), -2)
-                r.put(SeekBar(this).apply {
-                  progress = prefs.getInt(key, 100); progressDrawable.setTint(DARK); thumb.setTint(DARK)
-                  setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { prefs.edit().putInt(key, p).apply() }
-                    override fun onStartTrackingTouch(s: SeekBar) {}
-                    override fun onStopTrackingTouch(s: SeekBar) {}
-                  })
-                }, 0, -2, 0, 1f)
-              }
-              volume(R.drawable.ic_mic, "Громкость микрофона", "mic")
-              volume(R.drawable.ic_volume, "Громкость игры", "game")
-              val k = root.card()
-              k.put(icon(R.drawable.ic_key), u(40), u(40))
-              k.put(EditText(this).apply {
+
+              val audio = root.card()
+              audio.put(icon(R.drawable.ic_mic), u(40), u(40))
+              audio.put(text("  Микрофон", 20), 0, -2, 0, 1f)
+              audio.put(SeekBar(this).apply {
+                max = 100; progress = prefs.getInt("mic", 80); progressDrawable.setTint(DARK); thumb.setTint(DARK)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                  override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { if (user) { prefs.edit().putInt("mic", p).apply(); if (live) sendBroadcast(Intent("my.stream.MIC_VOLUME").putExtra("value", p)) } }
+                  override fun onStartTrackingTouch(s: SeekBar) {}
+                  override fun onStopTrackingTouch(s: SeekBar) {}
+                })
+              }, 0, -2, 0, 1f)
+
+              val key = root.card()
+              key.put(icon(R.drawable.ic_key), u(40), u(40))
+              key.put(EditText(this).apply {
                 hint = "КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(DARK); background = null
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setTextSize(0, u(22).toFloat()); setText(prefs.getString("key", ""))
                 addTextChangedListener(object : android.text.TextWatcher {
                   override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("key", s.toString().trim()).apply() }
-                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-                  override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, count: Int) {}
+                  override fun onTextChanged(s: CharSequence, a: Int, before: Int, count: Int) {}
                 })
               }, 0, -2, 0, 1f)
+
+              action("ПРОВЕРИТЬ ГОТОВНОСТЬ К ЭФИРУ") {
+                val checks = mutableListOf<String>()
+                checks.add(if (prefs.getString("key", "").isNullOrBlank()) "✕ Не указан ключ Twitch" else "✓ Ключ Twitch указан")
+                checks.add(if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) "✓ Разрешён микрофон" else "✕ Нет разрешения на микрофон")
+                checks.add(if (scenes(this).length() > 0) "✓ Есть сцена" else "✕ Нет сцен")
+                checks.add(if (android.provider.Settings.canDrawOverlays(this)) "✓ Плавающая панель разрешена" else "○ Плавающая панель не разрешена")
+                AlertDialog.Builder(this).setTitle("Проверка перед эфиром").setMessage(checks.joinToString("\n"))
+                  .setPositiveButton("Понятно", null).show()
+              }
+              action("СТАТИСТИКА И СОСТОЯНИЕ ТЕЛЕФОНА") {
+                val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+                val tempText = if (temp > 0) "${"%.1f".format(temp / 10f)} °C (аккумулятор)" else "Недоступно"
+                val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) when (power.currentThermalStatus) {
+                  0 -> "Норма"; 1 -> "Низкая нагрузка"; 2 -> "Умеренная"; 3 -> "Высокая"; 4 -> "Критическая"; 5 -> "Аварийная"; else -> "Неизвестно"
+                } else "Не поддерживается"
+                AlertDialog.Builder(this).setTitle("Состояние устройства")
+                  .setMessage("Температура аккумулятора: $tempText\nТепловое состояние Android: $thermal\nЦелевой FPS: ${listOf(30,60)[prefs.getInt("f",0)]}\nТекущий битрейт: ${if (live) StreamService.currentKbps.toString() + " кбит/с" else "Эфир не запущен"}")
+                  .setPositiveButton("Закрыть", null).show()
+              }
+              action("ИСТОРИЯ ТРАНСЛЯЦИЙ") {
+                val h = JSONArray(prefs.getString("history", "[]"))
+                val lines = (0 until h.length()).map { n ->
+                  val item = h.getJSONObject(n)
+                  "${java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(item.optLong("started")))} — ${item.optLong("duration") / 60} мин., ${item.optInt("bitrate")} кбит/с"
+                }
+                AlertDialog.Builder(this).setTitle("Последние эфиры").setMessage(if (lines.isEmpty()) "Завершённых трансляций пока нет" else lines.joinToString("\n"))
+                  .setPositiveButton("Закрыть", null).show()
+              }
+              action("БЫСТРЫЕ СООБЩЕНИЯ ДЛЯ ЧАТА") {
+                val messages = arrayOf("Всем привет! Начинаем эфир 👋", "Небольшой перерыв, скоро вернусь.", "Спасибо за просмотр! До встречи!")
+                AlertDialog.Builder(this).setTitle("Скопировать сообщение")
+                  .setItems(messages) { _, which ->
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("WVN Stream", messages[which]))
+                    Toast.makeText(this, "Сообщение скопировано", Toast.LENGTH_SHORT).show()
+                  }.show()
+              }
+
+              root.put(text(if (live) "((●))   ОСТАНОВИТЬ ЭФИР" else "((●))   НАЧАТЬ ЭФИР", 32).apply {
+                background = box(CREAM)
+                setOnClickListener {
+                  if (live) { stopService(Intent(context, StreamService::class.java)); StreamService.running = false; render() }
+                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", Toast.LENGTH_LONG).show()
+                  else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
+                }
+              }, u(692), u(108), 24)
             }
 
             private fun list(root: LinearLayout) {
@@ -579,7 +657,7 @@ jobs:
           import com.pedro.library.generic.GenericStream
 
           class StreamService : Service(), ConnectChecker {
-            companion object { var running = false }
+            companion object { @Volatile var running = false; @Volatile var startedAt = 0L; @Volatile var currentKbps = 0L; @Volatile var targetKbps = 0; @Volatile var targetFps = 30 }
             private var stream: GenericStream? = null
             private val handler = Handler(Looper.getMainLooper())
             private var audio: MixAudioSource? = null
@@ -620,6 +698,10 @@ jobs:
                 s.changeAudioSource(audio)
                 this.audio = audio
                 target = bitrate / 1000
+                targetKbps = target
+                targetFps = fps
+                startedAt = System.currentTimeMillis()
+                currentKbps = 0L
                 audio.microphoneVolume = p.getInt("mic", 80) / 100f
                 audio.internalVolume = p.getInt("game", 80) / 100f
                 val delay = listOf(0, 5, 10, 30, 60)[p.getInt("d", 0)]
@@ -655,7 +737,15 @@ jobs:
             }
 
             override fun onDestroy() {
+              if (running && startedAt > 0L) {
+                val p = getSharedPreferences("s", MODE_PRIVATE)
+                val history = JSONArray(p.getString("history", "[]"))
+                history.put(JSONObject().put("started", startedAt).put("duration", (System.currentTimeMillis() - startedAt) / 1000L).put("bitrate", currentKbps.toInt()).put("target", targetKbps).put("fps", targetFps))
+                while (history.length() > 20) history.remove(0)
+                p.edit().putString("history", history.toString()).apply()
+              }
               running = false
+              startedAt = 0L
               listOfNotNull<View>(button, panel, chat).forEach { wm.removeView(it) }
               button = null; panel = null; chat = null
               socket?.close()
@@ -664,7 +754,7 @@ jobs:
               stream = null
             }
 
-            override fun onNewBitrate(bitrate: Long) { kbps = bitrate / 1000 }
+            override fun onNewBitrate(bitrate: Long) { kbps = bitrate / 1000; currentKbps = kbps }
 
             private fun window(x0: Int, y0: Int, flags: Int = 0) = WindowManager.LayoutParams(-2, -2,
               WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or flags, PixelFormat.TRANSLUCENT)
