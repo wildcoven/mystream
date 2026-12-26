@@ -201,7 +201,7 @@ jobs:
               setColor(color)
               setStroke(u(1), Color.parseColor("#35EBE8E3"))
             }
-            private fun glassSurface() = getDrawable(R.drawable.bg_card_surface).mutate()
+            private fun glassSurface() = requireNotNull(getDrawable(R.drawable.bg_card_surface)).mutate()
             private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#B3EBE8E3")).apply {
               gravity = Gravity.CENTER_VERTICAL or Gravity.START
               letterSpacing = 0.12f
@@ -236,7 +236,7 @@ jobs:
             private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 21, if (filled) DARK else CREAM).apply {
               // Все кнопки имеют непрозрачную заливку: выбранное состояние светлое,
               // обычное — графитовое с тонкой контрастной обводкой.
-              background = getDrawable(if (filled) R.drawable.bg_button_primary else R.drawable.bg_button_secondary).mutate()
+              background = requireNotNull(getDrawable(if (filled) R.drawable.bg_button_primary else R.drawable.bg_button_secondary)).mutate()
               isClickable = true
               setPadding(u(8), u(4), u(8), u(4))
               maxLines = 2
@@ -277,11 +277,11 @@ jobs:
               val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pagePadding", 24)), u(designInt("main", "pageBottomPadding", 40))); clipChildren = false; clipToPadding = false }
               if (editing >= 0) editor(root) else {
                 root.put(row().apply { gravity = Gravity.END; addView(icon(R.drawable.logo_w), u(designInt("main", "logoSize", 90)), u(designInt("main", "logoSize", 90))) }, contentWidth(), -2)
-                val tabs = row().apply { background = getDrawable(R.drawable.bg_navigation).mutate(); setPadding(u(4), u(4), u(4), u(4)) }
+                val tabs = row().apply { background = requireNotNull(getDrawable(R.drawable.bg_navigation)).mutate(); setPadding(u(4), u(4), u(4), u(4)) }
                 listOf(R.drawable.ic_play to "PLAY", R.drawable.ic_layers to "СЦЕНЫ", R.drawable.ic_settings to "НАСТРОЙКИ").forEachIndexed { n, t ->
                   val on = n == tab
                   val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                  if (on) c.background = getDrawable(R.drawable.bg_navigation_active).mutate()
+                  if (on) c.background = requireNotNull(getDrawable(R.drawable.bg_navigation_active)).mutate()
                   c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(designInt("main", "navigationIconSize", 50)), u(designInt("main", "navigationIconSize", 50)))
                   c.put(text(t.second, designInt("main", "navigationLabelSize", 19), if (on) DARK else CREAM), -2, -2)
                   c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
@@ -316,7 +316,7 @@ jobs:
                   isFocusable = true
                 }
                 val iconWrap = FrameLayout(this).apply {
-                  background = getDrawable(R.drawable.bg_icon_tile).mutate()
+                  background = requireNotNull(getDrawable(R.drawable.bg_icon_tile)).mutate()
                   addView(icon(ic).apply { setColorFilter(CREAM) }, FrameLayout.LayoutParams(u(42), u(42), Gravity.CENTER))
                 }
                 card.put(iconWrap, u(58), u(58))
@@ -351,7 +351,7 @@ jobs:
               fun small(t: String, size: Int = 20) = text(t, size, DARK)
               fun action(t: String, click: () -> Unit) {
                 root.put(text(t, 21, CREAM).apply {
-                  background = getDrawable(R.drawable.bg_button_secondary).mutate()
+                  background = requireNotNull(getDrawable(R.drawable.bg_button_secondary)).mutate()
                   isClickable = true
                   setOnClickListener { click() }
                 }, contentWidth(), u(76), 10)
@@ -668,7 +668,7 @@ jobs:
               }
               root.put(text("+  Новая сцена", 20, DARK).apply {
                 gravity = Gravity.CENTER
-                background = getDrawable(R.drawable.bg_button_primary).mutate()
+                background = requireNotNull(getDrawable(R.drawable.bg_button_primary)).mutate()
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
