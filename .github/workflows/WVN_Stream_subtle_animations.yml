@@ -208,6 +208,21 @@ jobs:
               typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }
 
+            // Графические кнопки WVN: отдельный фон, иконка и живой текст.
+            private fun buttonAsset(label: String, iconId: Int, backgroundId: Int, height: Int = 76, textColor: Int = CREAM, click: () -> Unit) = row().apply {
+              background = requireNotNull(getDrawable(backgroundId)).mutate()
+              setPadding(u(20), u(10), u(18), u(10))
+              isClickable = true
+              isFocusable = true
+              put(icon(iconId).apply { setColorFilter(textColor) }, u(42), u(42))
+              put(text(label, 19, textColor).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                typeface = Typeface.create("sans-serif-bold", Typeface.NORMAL)
+                maxLines = 2
+              }, 0, -1, 0, 1f)
+              setOnClickListener { click() }
+            }
+
             // Анимация включается только при ручном переключении вкладок.
             private var animateTabChange = false
             private fun text(t: String, px: Int = 24, c: Int = DARK) = TextView(this).apply {
@@ -320,11 +335,7 @@ jobs:
                 }, -1, u(20), 2)
                 header.put(brand, 0, u(58), 0, 1f)
                 val state = text(if (StreamService.running) "● LIVE" else "● READY", 13, if (StreamService.running) DARK else CREAM).apply {
-                  background = GradientDrawable().apply {
-                    cornerRadius = u(24).toFloat()
-                    setColor(if (StreamService.running) CREAM else Color.parseColor("#303A49"))
-                    setStroke(u(1), Color.parseColor("#59616B"))
-                  }
+                  background = requireNotNull(getDrawable(if (StreamService.running) R.drawable.bg_btn_live else R.drawable.bg_btn_offline)).mutate()
                   setPadding(u(14), u(9), u(14), u(9))
                   typeface = Typeface.DEFAULT_BOLD
                 }
@@ -436,11 +447,7 @@ jobs:
             private fun play(root: LinearLayout) {
               fun small(t: String, size: Int = 20) = text(t, size, DARK)
               fun action(t: String, click: () -> Unit) {
-                root.put(text(t, 21, CREAM).apply {
-                  background = requireNotNull(getDrawable(R.drawable.bg_button_secondary)).mutate()
-                  isClickable = true
-                  setOnClickListener { click() }
-                }, contentWidth(), u(76), 10)
+                root.put(buttonAsset(t, R.drawable.ic_settings, R.drawable.bg_btn_settings, 76, CREAM, click), contentWidth(), u(76), 10)
               }
               val live = StreamService.running
               val panelBg = Color.parseColor("#303A49")
@@ -459,11 +466,7 @@ jobs:
               }, 0, u(42), 0, 1f)
               val liveBadge = text(if (live) "●  В ЭФИРЕ" else "●  НЕ В ЭФИРЕ", 17,
                 if (live) accent else Color.parseColor("#EBE8E3")).apply {
-                background = GradientDrawable().apply {
-                  cornerRadius = u(30).toFloat()
-                  setColor(if (live) Color.parseColor("#303A49") else tileBg)
-                  setStroke(u(1), if (live) Color.parseColor("#68717D") else Color.parseColor("#68717D"))
-                }
+                background = requireNotNull(getDrawable(if (live) R.drawable.bg_btn_live else R.drawable.bg_btn_offline)).mutate()
                 setPadding(u(16), u(8), u(16), u(8))
               }
               statusTop.put(liveBadge, -2, u(44))
@@ -516,19 +519,14 @@ jobs:
 
               root.put(sectionTitle("БЫСТРЫЕ ДЕЙСТВИЯ"), contentWidth(), u(36), designInt("dashboard", "sectionTopMargin", 26))
               val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-              fun quickAction(label: String, detail: String, click: () -> Unit) {
-                val item = row().apply {
-                  background = glassSurface()
-                  setPadding(u(22), u(10), u(18), u(10))
-                }
-                item.put(text(label, 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.DEFAULT_BOLD }, 0, u(32), 0, 1f)
-                item.put(text(detail + "  ›", 17, mutedText), -2, u(32))
-                item.setOnClickListener { click() }
-                quick.put(item, -1, u(designInt("dashboard", "quickActionHeight", 64)), 0)
+              fun quickAction(label: String, detail: String, iconId: Int, click: () -> Unit) {
+                val bg = if (label == "Сцены") R.drawable.bg_btn_scenes else R.drawable.bg_btn_settings
+                val item = buttonAsset("$label   ·   $detail", iconId, bg, designInt("dashboard", "quickActionHeight", 64), CREAM, click)
+                quick.put(item, -1, u(designInt("dashboard", "quickActionHeight", 64)), 8)
               }
-              quickAction("Сцены", "Управление") { tab = 1; render() }
-              quickAction("Чат", if (live) "Открыть" else "После запуска") { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
-              quickAction("Микрофон", if (live) "Включён / выкл." else "Настроить") { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
+              quickAction("Сцены", "Управление", R.drawable.ic_layers) { tab = 1; render() }
+              quickAction("Чат", if (live) "Открыть" else "После запуска", R.drawable.ic_key) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
+              quickAction("Микрофон", if (live) "Включён / выкл." else "Настроить", R.drawable.ic_mic) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_MIC")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
               root.put(quick, contentWidth(), -2, 10)
               action(if (StreamService.recording) "■  ОСТАНОВИТЬ ЗАПИСЬ" else "●  ЗАПИСАТЬ ЭФИР В ГАЛЕРЕЮ") {
                 if (live) sendBroadcast(Intent("my.stream.TOGGLE_RECORD"))
@@ -703,20 +701,12 @@ jobs:
                 AlertDialog.Builder(this).setTitle("Последние эфиры").setMessage(if (lines.isEmpty()) "Завершённых трансляций пока нет" else lines.joinToString("\n"))
                   .setPositiveButton("Закрыть", null).show()
               }
-              root.put(text(if (live) "■   ОСТАНОВИТЬ ЭФИР" else "●   НАЧАТЬ ЭФИР", 28,
-                if (live) CREAM else Color.parseColor("#303A49")).apply {
-                background = GradientDrawable().apply {
-                  cornerRadius = u(28).toFloat()
-                  setColor(if (live) Color.parseColor("#242C39") else Color.parseColor("#EBE8E3"))
-                  setStroke(u(1), if (live) Color.parseColor("#59616B") else Color.parseColor("#EBE8E3"))
-                }
-                isClickable = true
-                setOnClickListener {
-                  if (live) { stopService(Intent(context, StreamService::class.java)); render() }
-                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
-                  else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(context, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
-                  else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
-                }
+              root.put(buttonAsset(if (live) "ОСТАНОВИТЬ ЭФИР" else "НАЧАТЬ ЭФИР", R.drawable.ic_play,
+                if (live) R.drawable.bg_btn_stop else R.drawable.bg_btn_start, 108, if (live) CREAM else DARK) {
+                if (live) { stopService(Intent(context, StreamService::class.java)); render() }
+                else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ трансляции", Toast.LENGTH_LONG).show()
+                else if (prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app").orEmpty().let { !it.startsWith("rtmp://") && !it.startsWith("rtmps://") }) Toast.makeText(context, "Введите корректный RTMP-адрес", Toast.LENGTH_LONG).show()
+                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
               }, contentWidth(), u(108), 24)
             }
 
