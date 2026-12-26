@@ -461,16 +461,6 @@ jobs:
                 AlertDialog.Builder(this).setTitle("Последние эфиры").setMessage(if (lines.isEmpty()) "Завершённых трансляций пока нет" else lines.joinToString("\n"))
                   .setPositiveButton("Закрыть", null).show()
               }
-              action("БЫСТРЫЕ СООБЩЕНИЯ ДЛЯ ЧАТА") {
-                val messages = arrayOf("Всем привет! Начинаем эфир 👋", "Небольшой перерыв, скоро вернусь.", "Спасибо за просмотр! До встречи!")
-                AlertDialog.Builder(this).setTitle("Скопировать сообщение")
-                  .setItems(messages) { _, which ->
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("WVN Stream", messages[which]))
-                    Toast.makeText(this, "Сообщение скопировано", Toast.LENGTH_SHORT).show()
-                  }.show()
-              }
-
               root.put(text(if (live) "■   ОСТАНОВИТЬ ЭФИР" else "●   НАЧАТЬ ЭФИР", 28,
                 if (live) CREAM else Color.parseColor("#10251C")).apply {
                 background = GradientDrawable().apply {
