@@ -251,8 +251,10 @@ jobs:
               addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
             private fun LinearLayout.card(h: Int = 68) = row().also {
               it.background = glassSurface()
-              it.setPadding(u(20), u(10), u(18), u(10))
-              put(it, contentWidth(), u(h), 12)
+              it.gravity = Gravity.CENTER_VERTICAL
+              it.minimumHeight = u(h)
+              it.setPadding(u(20), u(8), u(18), u(8))
+              put(it, contentWidth(), u(h), 14)
             }
             private fun popup(title: String, fill: (LinearLayout, android.app.Dialog) -> Unit) {
               val d = android.app.Dialog(this)
@@ -393,8 +395,8 @@ jobs:
                   }
                   cell.put(icon(item.first).apply {
                     if (active) setColorFilter(DARK) else setColorFilter(CREAM)
-                  }, u(25), u(25))
-                  cell.put(text(item.second, 11, if (active) DARK else CREAM).apply {
+                  }, u(32), u(32))
+                  cell.put(text(item.second, 13, if (active) DARK else CREAM).apply {
                     typeface = Typeface.DEFAULT_BOLD
                     letterSpacing = 0.04f
                   }, -2, u(20), 3)
@@ -405,9 +407,9 @@ jobs:
                       render()
                     }
                   }
-                  nav.put(cell, 0, u(62), 0, 1f)
+                  nav.put(cell, 0, u(68), 0, 1f)
                 }
-                shell.addView(nav, LinearLayout.LayoutParams(-1, u(76)).apply {
+                shell.addView(nav, LinearLayout.LayoutParams(-1, u(82)).apply {
                   leftMargin = u(24); rightMargin = u(24); topMargin = u(8); bottomMargin = u(12)
                 })
               }
@@ -463,7 +465,7 @@ jobs:
             private fun play(root: LinearLayout) {
               fun small(t: String, size: Int = 20) = text(t, size, DARK)
               fun action(t: String, click: () -> Unit) {
-                root.put(buttonAsset(t, R.drawable.ic_settings, R.drawable.bg_btn_settings, 76, CREAM, click), contentWidth(), u(76), 10)
+                root.put(buttonAsset(t, R.drawable.ic_settings, R.drawable.bg_btn_settings, 76, CREAM, click), contentWidth(), u(76), 16)
               }
               val live = StreamService.running
               val panelBg = Color.parseColor("#303A49")
@@ -537,7 +539,7 @@ jobs:
               fun quickAction(label: String, detail: String, iconId: Int, click: () -> Unit) {
                 val bg = if (label == "Сцены") R.drawable.bg_btn_scenes else R.drawable.bg_btn_settings
                 val item = buttonAsset("$label   ·   $detail", iconId, bg, designInt("dashboard", "quickActionHeight", 64), CREAM, click)
-                quick.put(item, -1, u(designInt("dashboard", "quickActionHeight", 64)), 8)
+                quick.put(item, -1, u(designInt("dashboard", "quickActionHeight", 64)), 14)
               }
               quickAction("Сцены", "Управление", R.drawable.ic_layers) { tab = 1; render() }
               quickAction("Чат", if (live) "Открыть" else "После запуска", R.drawable.ic_key) { if (live) sendBroadcast(Intent("my.stream.TOGGLE_CHAT")) else Toast.makeText(this, "Сначала начните эфир", Toast.LENGTH_SHORT).show() }
@@ -561,7 +563,7 @@ jobs:
                   prefs.edit().putString("profile", name).putInt("q", values[0]).putInt("f", values[1]).putInt("br", values[2]).putInt("d", values[3]).apply()
                   render()
                 }
-                profiles.put(p, -1, u(58), 8)
+                profiles.put(p, -1, u(60), 12)
               }
               root.put(profiles, contentWidth(), -2, 8)
               profiles.clipChildren = false
@@ -591,7 +593,7 @@ jobs:
                 }
                 r.put(value, -2, -2)
                 r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).putString("profile", "Пользовательский").apply(); render() } }
-                root.put(r, contentWidth(), u(78), 10)
+                root.put(r, contentWidth(), u(78), 14)
               }
               choice(R.drawable.ic_quality, "Качество", "q", listOf("480p", "720p", "1080p"), 1)
               choice(R.drawable.ic_fps, "FPS", "f", listOf("30", "60"), 0)
@@ -635,7 +637,7 @@ jobs:
               server.put(EditText(this).apply {
                 hint = "RTMP-АДРЕС СЕРВЕРА"; setHintTextColor(Color.parseColor("#AEB5BF")); setTextColor(CREAM); background = null
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setTextSize(0, u(19).toFloat()); setText(prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app"))
+                setTextSize(0, u(19).toFloat()); gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false; minHeight = u(48); setPadding(0, 0, 0, 0); setText(prefs.getString("rtmpServer", "rtmp://live.twitch.tv/app"))
                 addTextChangedListener(object : android.text.TextWatcher {
                   override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("rtmpServer", s.toString().trim()).apply() }
                   override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, count: Int) {}
@@ -647,7 +649,7 @@ jobs:
               key.put(EditText(this).apply {
                 hint = "КЛЮЧ ТРАНСЛЯЦИИ"; setHintTextColor(Color.parseColor("#AEB5BF")); setTextColor(CREAM); background = null
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextSize(0, u(22).toFloat()); setText(prefs.getString("key", ""))
+                setTextSize(0, u(20).toFloat()); gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false; minHeight = u(48); setPadding(0, 0, 0, 0); setText(prefs.getString("key", ""))
                 addTextChangedListener(object : android.text.TextWatcher {
                   override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("key", s.toString().trim()).apply() }
                   override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, count: Int) {}
