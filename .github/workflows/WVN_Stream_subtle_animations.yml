@@ -440,7 +440,7 @@ jobs:
                   else if (it == 1) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/gif"), 6)
                   else if (it == 2) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
                   else if (it == 3) addLayer("timer", "", 30)
-                  else if (it == 4) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(this, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
+                  else if (it == 4) ask("Адрес веб-страницы", "https://") { raw -> val url = raw.trim(); if (url.startsWith("https://") || url.startsWith("http://")) addLayer("web", url, 60) else Toast.makeText(applicationContext, "Нужен адрес http:// или https://", Toast.LENGTH_LONG).show() }
                 }
               }
             }, u(692), u(90), 20)
