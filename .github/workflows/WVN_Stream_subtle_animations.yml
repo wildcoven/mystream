@@ -294,7 +294,7 @@ jobs:
                   gravity = Gravity.CENTER_VERTICAL
                   setPadding(0, 0, 0, u(12))
                 }
-                addView(icon(R.drawable.logo_w), LinearLayout.LayoutParams(u(58), u(58)))
+                header.addView(icon(R.drawable.logo_w), LinearLayout.LayoutParams(u(58), u(58)))
                 val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
                 brand.put(text("WVN STREAM", 21, CREAM).apply {
                   gravity = Gravity.START
