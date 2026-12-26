@@ -197,9 +197,9 @@ jobs:
             private fun contentWidth() = (resources.displayMetrics.widthPixels - 2 * u(24)).coerceAtLeast(u(280))
 
             private fun box(color: Int) = GradientDrawable().apply {
-              cornerRadius = u(28).toFloat()
-              setColor(color)
-              setStroke(u(1), Color.parseColor("#35EBE8E3"))
+              cornerRadius = u(22).toFloat()
+              setColor(if (color == CREAM) Color.parseColor("#303A49") else color)
+              setStroke(u(1), Color.parseColor("#59616B"))
             }
             private fun glassSurface() = requireNotNull(getDrawable(R.drawable.bg_card_surface)).mutate()
             private fun sectionTitle(t: String) = text(t, 17, Color.parseColor("#B3EBE8E3")).apply {
@@ -218,15 +218,22 @@ jobs:
             private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
               addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
             private fun LinearLayout.card(h: Int = 68) = row().also {
-              it.background = box(CREAM); it.setPadding(u(32), 0, u(24), 0); put(it, contentWidth(), u(h), 14)
+              it.background = glassSurface()
+              it.setPadding(u(20), u(10), u(18), u(10))
+              put(it, contentWidth(), u(h), 12)
             }
             private fun popup(title: String, fill: (LinearLayout, android.app.Dialog) -> Unit) {
               val d = android.app.Dialog(this)
               d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
               val c = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = box(CREAM); setPadding(u(32), u(32), u(32), u(24))
+                orientation = LinearLayout.VERTICAL
+                background = glassSurface()
+                setPadding(u(24), u(24), u(24), u(20))
               }
-              c.put(text(title, 36).apply { typeface = Typeface.DEFAULT_BOLD }, -1, -2)
+              c.put(text(title, 25, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.create("sans-serif-bold", Typeface.NORMAL)
+              }, -1, -2)
               fill(c, d)
               d.setContentView(ScrollView(this).apply { addView(c) })
               d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -247,16 +254,22 @@ jobs:
               items.forEachIndexed { n, t ->
                 c.put(pill(t, false) { d.dismiss(); pick(n) }, -1, u(84), 14)
               }
-              c.put(text("Отмена", 26, Color.GRAY).apply { setOnClickListener { d.dismiss() } }, -1, u(70), 8)
+              c.put(pill("Отмена", false) { d.dismiss() }, -1, u(54), 8)
             }
             private fun ask(title: String, old: String, done: (String) -> Unit) = popup(title) { c, d ->
               val e = EditText(this).apply {
-                setText(old); setTextColor(DARK); setTextSize(0, u(30).toFloat()); setSingleLine(); setSelectAllOnFocus(true)
-                background = box(Color.TRANSPARENT).apply { setStroke(u(2), DARK) }; setPadding(u(28), 0, u(28), 0)
+                setText(old); setTextColor(CREAM); setHintTextColor(Color.parseColor("#AEB5BF"))
+                setTextSize(0, u(19).toFloat()); setSingleLine(); setSelectAllOnFocus(true)
+                background = GradientDrawable().apply {
+                  cornerRadius = u(16).toFloat()
+                  setColor(Color.parseColor("#242C39"))
+                  setStroke(u(1), Color.parseColor("#59616B"))
+                }
+                setPadding(u(18), 0, u(18), 0)
               }
-              c.put(e, -1, u(84), 20)
-              c.put(pill("Сохранить", true) { d.dismiss(); done(e.text.toString()) }, -1, u(84), 20)
-              c.put(text("Отмена", 26, Color.GRAY).apply { setOnClickListener { d.dismiss() } }, -1, u(70), 8)
+              c.put(e, -1, u(60), 16)
+              c.put(pill("Сохранить", true) { d.dismiss(); done(e.text.toString()) }, -1, u(60), 14)
+              c.put(pill("Отмена", false) { d.dismiss() }, -1, u(54), 8)
             }
             private fun change(f: (JSONArray) -> Unit) {
               val a = scenes(this); f(a)
@@ -706,7 +719,7 @@ jobs:
               val tools = row()
               tools.put(pill("Экспорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "wvn_scenes.json"), 4) }, 0, u(76), 10, 1f)
               tools.put(pill("Импорт JSON", false) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json"), 5) }, 0, u(76), 10, 1f)
-              root.put(tools, contentWidth(), u(86), 10)
+              root.put(tools, contentWidth(), u(70), 8)
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
@@ -739,8 +752,9 @@ jobs:
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
                 root.put(r, contentWidth(), u(82), 10)
               }
-              root.put(text("+  Новая сцена", 20, DARK).apply {
+              root.put(text("+  СОЗДАТЬ СЦЕНУ", 18, DARK).apply {
                 gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
                 background = requireNotNull(getDrawable(R.drawable.bg_button_primary)).mutate()
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
@@ -817,10 +831,16 @@ jobs:
                 override fun run() { if (view.isAttachedToWindow) { draw(); view.postDelayed(this, 100) } }
               }, 100)
             }
-            root.put(view, contentWidth(), u(389), 30)
+            view.background = GradientDrawable().apply {
+              cornerRadius = u(20).toFloat()
+              setColor(Color.parseColor("#1B222D"))
+              setStroke(u(1), Color.parseColor("#59616B"))
+            }
+            root.put(view, contentWidth(), u(389), 18)
 
-            root.put(text("+  Добавить источник", 28).apply {
-              background = box(CREAM)
+            root.put(text("+  ДОБАВИТЬ ИСТОЧНИК", 18, DARK).apply {
+              typeface = Typeface.DEFAULT_BOLD
+              background = requireNotNull(getDrawable(R.drawable.bg_button_primary)).mutate()
               setOnClickListener {
                 menu("Добавить источник", listOf("Изображение", "GIF-анимация", "Текст", "Таймер", "Часы", "Бегущая строка", "Веб-страница")) {
                   sel = layers.length()
@@ -877,7 +897,7 @@ jobs:
               root.put(pos, contentWidth(), -2, 10)
               slider("Прозрачность", "alpha", 0, 100, 100)
               slider("Поворот", "rot", -180, 180, 0)
-              root.put(text("Слои", 26, CREAM), -2, -2, 20)
+              root.put(sectionTitle("СЛОИ И ИСТОЧНИКИ"), contentWidth(), u(36), 22)
             }
             for (n in 0 until layers.length()) {
               val l = layers.getJSONObject(n)
