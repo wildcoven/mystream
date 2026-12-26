@@ -1,0 +1,47 @@
+{
+  "theme": {
+    "backgroundTop": "#1D2530",
+    "backgroundMiddle": "#303A49",
+    "backgroundBottom": "#242C39",
+    "surface": "#242C39",
+    "surfaceBorder": "#59616B",
+    "surfaceTile": "#303A49",
+    "textPrimary": "#EBE8E3",
+    "textMuted": "#B3EBE8E3",
+    "accent": "#EBE8E3"
+  },
+  "main": {
+    "pagePadding": 24,
+    "pageBottomPadding": 40,
+    "logoSize": 90,
+    "navigationHeight": 92,
+    "navigationIconSize": 50,
+    "navigationLabelSize": 19,
+    "navigationTopMargin": 10
+  },
+  "dashboard": {
+    "cardPaddingHorizontal": 26,
+    "cardPaddingVertical": 24,
+    "cardTopMargin": 28,
+    "sectionTopMargin": 24,
+    "metricGap": 8,
+    "metricHeight": 72,
+    "quickActionHeight": 72,
+    "quickActionGap": 12
+  },
+  "buttons": {
+    "primary": "bg_button_primary.xml",
+    "secondary": "bg_button_secondary.xml",
+    "card": "bg_card_surface.xml",
+    "iconTile": "bg_icon_tile.xml",
+    "navigation": "bg_navigation.xml",
+    "navigationActive": "bg_navigation_active.xml"
+  },
+  "icons": {
+    "logo": "logo_w.png",
+    "play": "ic_play.png",
+    "scenes": "ic_layers.png",
+    "settings": "ic_settings.png",
+    "iconSize": 50
+  }
+}
