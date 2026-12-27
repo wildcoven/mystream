@@ -1,0 +1,871 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi
+          unzip -o -j stream_overlay_icons.zip '*.png' -d app/src/main/res/drawable-nodpi
+          unzip -o -j icons.zip '*.png' -d app/src/main/res/drawable-nodpi
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+            id 'com.android.application' version '8.13.0' apply false
+            id 'org.jetbrains.kotlin.android' version '2.2.20' apply false
+          }
+          EOF
+          echo 'android.useAndroidX=true' > gradle.properties
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+          android {
+            namespace 'my.stream'
+            compileSdk 36
+            defaultConfig { applicationId 'my.stream'; minSdk 29; targetSdk 35; versionCode 15; versionName '5.0' }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies { implementation 'com.github.pedroSG94.RootEncoder:library:2.6.7' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <application android:largeHeap="true" android:label="WVN Stream" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".StreamService" android:foregroundServiceType="mediaProjection|microphone"/>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/my/stream/MainActivity.kt <<'EOF'
+          package my.stream
+
+          import android.Manifest
+          import android.animation.ObjectAnimator
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.*
+          import android.graphics.drawable.GradientDrawable
+          import android.media.projection.MediaProjectionManager
+          import android.os.Bundle
+          import android.text.InputType
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.view.MotionEvent
+          import android.widget.*
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.File
+
+          val DARK = Color.parseColor("#242C39")
+          val CREAM = Color.parseColor("#EBE8E3")
+
+          fun scenes(c: Context) = JSONArray(c.getSharedPreferences("s", 0).getString("scenes", """[{"name":"Игра","layers":[]}]""")!!)
+
+          val images = HashMap<String, Bitmap?>()
+
+          fun textPaint(l: JSONObject, h: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = CREAM; textSize = h * l.getInt("size") / 400f; textAlign = Paint.Align.CENTER; setShadowLayer(6f, 0f, 2f, Color.BLACK)
+          }
+          fun picture(l: JSONObject) = images.getOrPut(l.getString("value")) {
+            BitmapFactory.decodeFile(l.getString("value"), BitmapFactory.Options().apply { inSampleSize = 2 })
+          }
+          fun label(l: JSONObject, sec: Long) =
+            if (l.getString("type") == "timer") "%02d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else l.getString("value")
+
+          fun bounds(l: JSONObject, w: Int, h: Int): RectF {
+            val x = w * l.getInt("x") / 100f
+            val y = h * l.getInt("y") / 100f
+            val bw: Float
+            val bh: Float
+            if (l.getString("type") == "image") {
+              val img = picture(l)
+              bw = w * l.getInt("size") / 100f
+              bh = if (img == null) bw else bw * img.height / img.width
+            } else {
+              val p = textPaint(l, h)
+              bw = p.measureText(label(l, 0)); bh = p.textSize
+            }
+            return RectF(x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2)
+          }
+
+          // одна и та же картинка для предпросмотра и эфира
+          fun overlay(c: Context, w: Int, h: Int, sec: Long): Bitmap {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            val all = scenes(c)
+            val scene = all.getJSONObject(c.getSharedPreferences("s", 0).getInt("cur", 0).coerceIn(0, all.length() - 1))
+            val cover = scene.optString("cover")
+            if (cover.isNotEmpty()) {
+              cv.drawColor(DARK)
+              cv.drawText(cover, w / 2f, h / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; textSize = h / 10f; textAlign = Paint.Align.CENTER })
+            }
+            val layers = scene.getJSONArray("layers")
+            for (n in 0 until layers.length()) {
+              val l = layers.getJSONObject(n)
+              if (l.optBoolean("hidden")) continue
+              val r = bounds(l, w, h)
+              val alpha = l.optInt("alpha", 100) * 255 / 100
+              cv.save()
+              cv.rotate(l.optInt("rot").toFloat(), r.centerX(), r.centerY())
+              if (l.getString("type") == "image") {
+                picture(l)?.let { cv.drawBitmap(it, null, r, Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }) }
+              } else {
+                val p = textPaint(l, h).apply { this.alpha = alpha }
+                cv.drawText(label(l, sec), r.centerX(), r.centerY() + p.textSize / 3, p)
+              }
+              cv.restore()
+            }
+            return bmp
+          }
+
+          class MainActivity : Activity() {
+            private val prefs by lazy { getSharedPreferences("s", 0) }
+            private var tab = 0
+            private var editing = -1
+            private fun u(v: Int) = v * resources.displayMetrics.widthPixels / 756
+
+            private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(34).toFloat() }
+
+            // Анимация включается только при ручном переключении вкладок.
+            private var animateTabChange = false
+            private fun text(t: String, px: Int = 24, c: Int = CREAM) = TextView(this).apply {
+              text = t; setTextColor(c); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER
+            }
+            private fun icon(id: Int) = ImageView(this).apply { setImageResource(id); setColorFilter(Color.parseColor("#EBE8E3")) }
+            private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
+              addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
+            private fun LinearLayout.card(h: Int = 68) = row().also {
+              it.background = box(DARK); it.setPadding(u(32), 0, u(24), 0); put(it, u(692), u(h), 14)
+            }
+            private fun popup(title: String, fill: (LinearLayout, android.app.Dialog) -> Unit) {
+              val d = android.app.Dialog(this)
+              d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+              val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = box(DARK); setPadding(u(32), u(32), u(32), u(24))
+              }
+              c.put(text(title, 36).apply { typeface = Typeface.DEFAULT_BOLD }, -1, -2)
+              fill(c, d)
+              d.setContentView(ScrollView(this).apply { addView(c) })
+              d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+              d.show()
+              d.window?.setLayout(u(640), -2)
+            }
+            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 28, if (filled) DARK else CREAM).apply {
+              background = box(if (filled) CREAM else Color.TRANSPARENT).apply { setStroke(u(2), CREAM) }
+              setOnClickListener { click() }
+            }
+            private fun menu(title: String, items: List<String>, pick: (Int) -> Unit) = popup(title) { c, d ->
+              items.forEachIndexed { n, t ->
+                c.put(pill(t, false) { d.dismiss(); pick(n) }, -1, u(84), 14)
+              }
+              c.put(text("Отмена", 26, Color.GRAY).apply { setOnClickListener { d.dismiss() } }, -1, u(70), 8)
+            }
+            private fun ask(title: String, old: String, done: (String) -> Unit) = popup(title) { c, d ->
+              val e = EditText(this).apply {
+                setText(old); setTextColor(CREAM); setTextSize(0, u(30).toFloat()); setSingleLine(); setSelectAllOnFocus(true)
+                background = box(Color.TRANSPARENT).apply { setStroke(u(2), CREAM) }; setPadding(u(28), 0, u(28), 0)
+              }
+              c.put(e, -1, u(84), 20)
+              c.put(pill("Сохранить", true) { d.dismiss(); done(e.text.toString()) }, -1, u(84), 20)
+              c.put(text("Отмена", 26, Color.GRAY).apply { setOnClickListener { d.dismiss() } }, -1, u(70), 8)
+            }
+            private fun change(f: (JSONArray) -> Unit) {
+              val a = scenes(this); f(a); prefs.edit().putString("scenes", a.toString()).apply(); render()
+            }
+            private fun addLayer(type: String, value: String, size: Int) = change {
+              it.getJSONObject(editing).getJSONArray("layers")
+                .put(JSONObject().put("type", type).put("value", value).put("x", 50).put("y", 15).put("size", size))
+            }
+
+            override fun onCreate(b: Bundle?) {
+              super.onCreate(b)
+              val old = Thread.getDefaultUncaughtExceptionHandler()
+              Thread.setDefaultUncaughtExceptionHandler { t, e ->
+                prefs.edit().putString("crash", e.stackTraceToString().take(900)).commit()
+                old?.uncaughtException(t, e)
+              }
+              render()
+              prefs.getString("crash", null)?.let { report ->
+                prefs.edit().remove("crash").apply()
+                popup("Был вылет: сделайте скриншот") { c, _ -> c.put(text(report, 18), -1, -2, 16) }
+              }
+            }
+            override fun onResume() { super.onResume(); render() }
+            @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
+
+            private fun render() {
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(60), 0, u(60)) }
+              if (editing >= 0) editor(root) else {
+                val head = row()
+                head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(90), u(90))
+                head.put(View(this), 0, 1, 0, 1f)
+                head.put(text(if (StreamService.running) "●  LIVE" else "●  OFFLINE", 20).apply { setBackgroundResource(R.drawable.badge) }, u(180), u(51))
+                root.put(head, u(692), -2)
+                val tabs = row().apply { setBackgroundResource(R.drawable.nav_bar); setPadding(u(10), 0, u(10), 0) }
+                listOf(R.drawable.ic_home to "Главная", R.drawable.ic_layers to "Сцены", R.drawable.ic_settings to "Настройки").forEachIndexed { n, t ->
+                  val on = n == tab
+                  val c = row().apply { gravity = Gravity.CENTER }
+                  if (on) c.setBackgroundResource(R.drawable.nav_active)
+                  c.put(icon(t.first).apply { if (on) setColorFilter(DARK) }, u(34), u(34))
+                  c.put(text("  " + t.second, 20, if (on) DARK else CREAM), -2, -2)
+                  c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
+                  tabs.put(c, 0, u(72), 0, 1f)
+                }
+                root.put(tabs, u(692), u(92), 16)
+                when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
+              }
+              val old = findViewById<ScrollView>(7)?.scrollY ?: 0
+              setContentView(ScrollView(this).apply { id = 7; setBackgroundColor(Color.parseColor("#F7F6F4")); addView(root); post { scrollTo(0, old) } })
+              if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(8, 8)
+              if (animateTabChange && editing < 0) {
+                root.post {
+                  for (i in 2 until root.childCount) {
+                    val child = root.getChildAt(i)
+                    child.alpha = 0f
+                    child.animate().alpha(1f).setDuration(180L).start()
+                  }
+                  animateTabChange = false
+                }
+              } else {
+                animateTabChange = false
+              }
+            }
+
+            private fun settings(root: LinearLayout) {
+              fun item(t: String, click: () -> Unit) = root.put(text(t, 28).apply { background = box(DARK); setOnClickListener { click() } }, u(692), u(90), 30)
+              item(if (android.provider.Settings.canDrawOverlays(this)) "Кнопка поверх игры: разрешена" else "Разрешить кнопку поверх игры") {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+              }
+              item("Название эфира (на сайте Twitch)") {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://dashboard.twitch.tv/stream-manager")))
+              }
+              item("Канал для чата: " + prefs.getString("channel", "")) {
+                ask("Ваш ник на Twitch", prefs.getString("channel", "")!!) { prefs.edit().putString("channel", it.trim().lowercase()).apply(); render() }
+              }
+              root.put(text("Версия приложения: 5.0", 28, DARK), -2, -2, 60)
+            }
+
+            private fun play(root: LinearLayout) {
+              val live = StreamService.running
+              val start = row().apply {
+                gravity = Gravity.CENTER
+                setBackgroundResource(if (live) R.drawable.btn_light else R.drawable.btn_dark)
+              }
+              val ink = if (live) Color.parseColor("#242C39") else Color.parseColor("#EBE8E3")
+              start.put(icon(if (live) R.drawable.ic_stop else R.drawable.ic_play).apply { setColorFilter(ink) }, u(48), u(48))
+              start.put(text(if (live) "   Остановить" else "   Начать эфир", 36, ink), -2, -2)
+              root.put(start, u(692), u(150), 40)
+              start.apply {
+                setOnClickListener {
+                  if (live) { stopService(Intent(context, StreamService::class.java)); StreamService.running = false; render() }
+                  else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(context, "Введите ключ", 0).show()
+                  else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
+                }
+              }
+              root.put(text("НАСТРОЙКИ", 24, DARK), -2, -2, 40)
+              fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
+                val r = root.card()
+                r.put(icon(ic), u(40), u(40))
+                r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                r.put(text(items[prefs.getInt(key, def)] + "   ›"), -2, -2)
+                r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).apply(); render() } }
+              }
+              fun number(ic: Int, name: String, key: String, def: Int, min: Int, max: Int, presets: List<Int>, unit: String) {
+                val r = root.card()
+                r.put(icon(ic), u(40), u(40))
+                r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                r.put(text("${prefs.getInt(key, def).coerceIn(min, max)}$unit   ›"), -2, -2)
+                fun set(v: Int) { prefs.edit().putInt(key, v.coerceIn(min, max)).apply(); render() }
+                r.setOnClickListener {
+                  menu(name, presets.map { "$it$unit" } + "Своё значение…") { m ->
+                    if (m < presets.size) set(presets[m])
+                    else ask("$name: от $min до $max", prefs.getInt(key, def).toString()) { t -> t.trim().toIntOrNull()?.let { set(it) } }
+                  }
+                }
+              }
+              number(R.drawable.ic_quality, "Качество", "vh", 720, 240, 1440, listOf(480, 720, 1080), "p")
+              number(R.drawable.ic_fps, "FPS", "vfps", 30, 10, 120, listOf(30, 60), "")
+              number(R.drawable.ic_delay, "Задержка эфира", "vdelay", 0, 0, 60, listOf(0, 10, 30, 60), " сек")
+              number(R.drawable.ic_bitrate, "Битрейт, кбит/с", "vbr", 2500, 500, 12000, listOf(2500, 3500, 4500, 6000), "")
+              choice(R.drawable.ic_live, "Запись на телефон", "rec", listOf("выкл", "вкл"), 0)
+              fun volume(ic: Int, name: String, key: String) {
+                val r = root.card()
+                r.put(icon(ic), u(40), u(40))
+                r.put(text("   $name", 20), u(270), -2)
+                r.put(SeekBar(this).apply {
+                  progress = prefs.getInt(key, 100); progressDrawable.setTint(CREAM); thumb.setTint(CREAM)
+                  setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { prefs.edit().putInt(key, p).apply() }
+                    override fun onStartTrackingTouch(s: SeekBar) {}
+                    override fun onStopTrackingTouch(s: SeekBar) {}
+                  })
+                }, 0, -2, 0, 1f)
+              }
+              volume(R.drawable.ic_mic, "Громкость микрофона", "mic")
+              volume(R.drawable.ic_volume, "Громкость игры", "game")
+              val k = root.card()
+              k.put(icon(R.drawable.ic_key), u(40), u(40))
+              k.put(EditText(this).apply {
+                hint = "КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(CREAM); background = null
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextSize(0, u(22).toFloat()); setText(prefs.getString("key", ""))
+                addTextChangedListener(object : android.text.TextWatcher {
+                  override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("key", s.toString().trim()).apply() }
+                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+                  override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+                })
+              }, 0, -2, 0, 1f)
+            }
+
+            private fun list(root: LinearLayout) {
+              root.put(text("СЦЕНЫ", 26, DARK), -2, -2, 40)
+              val a = scenes(this)
+              for (n in 0 until a.length()) {
+                val name = a.getJSONObject(n).getString("name")
+                val r = root.card(218).apply { setBackgroundResource(R.drawable.card_stat) }
+                r.put(text((if (prefs.getInt("cur", 0) == n) "● " else "") + name, 30).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                r.put(text("⋮", 50).apply {
+                  setOnClickListener {
+                    menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Удалить")) { m ->
+                      if (m == 0) { editing = n; prefs.edit().putInt("cur", n).apply(); render() }
+                      else if (m == 1) {
+                        change { arr ->
+                          val copy = JSONObject(arr.getJSONObject(n).toString())
+                          copy.put("name", name + " — копия")
+                          arr.put(copy)
+                        }
+                      }
+                      else if (m == 2) ask("Название", name) { s -> change { it.getJSONObject(n).put("name", s) } }
+                      else if (a.length() > 1) { prefs.edit().putInt("cur", 0).apply(); change { it.remove(n) } }
+                    }
+                  }
+                }, u(70), -1)
+                r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
+              }
+              root.put(text("+  Новая сцена", 30).apply {
+                background = box(DARK)
+                setOnClickListener {
+                  menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
+                    val cover = listOf("", "Скоро начнём", "Перерыв")[m]
+                    ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
+                      change { it.put(JSONObject().put("name", s).put("cover", cover).put("layers", JSONArray())) }
+                    }
+                  }
+                }
+              }, u(692), u(130), 14)
+            }
+
+          private var sel = 0
+
+          private fun editor(root: LinearLayout) {
+            val all = scenes(this)
+            val scene = all.getJSONObject(editing)
+            val layers = scene.getJSONArray("layers")
+            sel = sel.coerceIn(0, maxOf(0, layers.length() - 1))
+            val cur = layers.optJSONObject(sel)
+            fun save() { prefs.edit().putString("scenes", all.toString()).apply() }
+            root.put(text("←   " + scene.getString("name"), 34, DARK).apply { setOnClickListener { editing = -1; render() } }, -2, -2)
+
+            val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(Color.parseColor("#242C39")) }
+            fun draw() {
+                save()
+              val b = overlay(this, 640, 360, 0)
+              if (cur != null && !cur.optBoolean("hidden")) {
+                val r = bounds(cur, 640, 360)
+                val cv = Canvas(b)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; style = Paint.Style.STROKE; strokeWidth = 2f }
+                cv.drawRect(r, p)
+                p.style = Paint.Style.FILL
+                fun handle(x: Float, y: Float, t: String) {
+                  val cx = x.coerceIn(18f, 622f)
+                  val cy = y.coerceIn(18f, 342f)
+                  p.color = CREAM; cv.drawCircle(cx, cy, 18f, p)
+                  p.color = DARK; p.textSize = 24f; p.textAlign = Paint.Align.CENTER; cv.drawText(t, cx, cy + 8, p)
+                }
+                handle(r.right, r.top, "✕")
+                handle(r.right, r.bottom, "⤡")
+              }
+              view.setImageBitmap(b)
+            }
+            var mode = 0
+            view.setOnTouchListener { v, e ->
+              if (cur == null) return@setOnTouchListener false
+              v.parent.requestDisallowInterceptTouchEvent(true)
+              val x = e.x * 640 / v.width
+              val y = e.y * 360 / v.height
+              val r = bounds(cur, 640, 360)
+              fun near(px: Float, py: Float) = Math.hypot((x - px.coerceIn(18f, 622f)).toDouble(), (y - py.coerceIn(18f, 342f)).toDouble()) < 36
+              if (e.action == 0) {
+                mode = if (near(r.right, r.top)) 2 else if (near(r.right, r.bottom)) 1 else 0
+                if (mode == 2) { layers.remove(sel); save(); render() }
+              } else if (e.action == 2 && mode == 0) {
+                cur.put("x", (x * 100 / 640).toInt().coerceIn(0, 100)).put("y", (y * 100 / 360).toInt().coerceIn(0, 100)); draw()
+              } else if (e.action == 2 && mode == 1) {
+                val k = Math.abs(x - r.centerX()) * 2 / maxOf(1f, r.width())
+                cur.put("size", Math.round(cur.getInt("size") * k).coerceIn(5, 100)); draw()
+              } else if (e.action == 1) { save(); render() }
+              true
+            }
+            draw()
+            root.put(view, u(692), u(389), 30)
+
+            root.put(text("+  Добавить источник", 28).apply {
+              background = box(DARK)
+              setOnClickListener {
+                menu("Добавить источник", listOf("Изображение", "Текст", "Таймер", "Видео, виджеты (скоро)")) {
+                  sel = layers.length()
+                  if (it == 0) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 3)
+                  else if (it == 1) ask("Текст", "Мой эфир") { t -> addLayer("text", t, 30) }
+                  else if (it == 2) addLayer("timer", "", 30)
+                }
+              }
+            }, u(692), u(90), 20)
+
+            if (cur != null) {
+              fun slider(name: String, key: String, min: Int, max: Int, def: Int) {
+                val r = row()
+                val value = text(cur.optInt(key, def).toString(), 22, DARK)
+                r.put(text(name, 22, DARK).apply { gravity = Gravity.START }, u(200), -2)
+                r.put(SeekBar(this).apply {
+                  this.max = max - min; progress = cur.optInt(key, def) - min
+                  progressDrawable.setTint(DARK); thumb.setTint(DARK)
+                  setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) {
+                      if (user) { cur.put(key, p + min); value.text = (p + min).toString(); save(); draw() }
+                    }
+                    override fun onStartTrackingTouch(s: SeekBar) {}
+                    override fun onStopTrackingTouch(s: SeekBar) {}
+                  })
+                }, 0, -2, 0, 1f)
+                r.put(value, u(80), -2)
+                root.put(r, u(692), u(70), 10)
+              }
+              slider("Размер", "size", 5, 100, 30)
+              val pos = row()
+              listOf("↖" to (15 to 15), "↗" to (85 to 15), "Центр" to (50 to 50), "↙" to (15 to 85), "↘" to (85 to 85)).forEach { (t, p) ->
+                pos.addView(text(t, 26).apply {
+                  background = box(DARK); setOnClickListener { cur.put("x", p.first).put("y", p.second); save(); draw() }
+                }, LinearLayout.LayoutParams(0, u(72), 1f).apply { setMargins(u(5), 0, u(5), 0) })
+              }
+              root.put(pos, u(692), -2, 10)
+              slider("Прозрачность", "alpha", 0, 100, 100)
+              slider("Поворот", "rot", -180, 180, 0)
+              root.put(text("Слои", 26, DARK), -2, -2, 20)
+            }
+            for (n in layers.length() - 1 downTo 0) {
+              val l = layers.getJSONObject(n)
+              val name = mapOf("text" to "Текст", "timer" to "Таймер", "image" to "Изображение")[l.getString("type")]!!
+              val r = root.card(90)
+              r.put(text((if (n == sel) "●  " else "") + name, 28).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+              r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
+                setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
+              }, u(120), -1)
+                fun move(to: Int) {
+                  if (to < 0 || to >= layers.length()) return
+                  val other = layers.getJSONObject(to)
+                  layers.put(to, l).put(n, other)
+                  sel = to; save(); render()
+                }
+                r.put(text("▲", 30).apply { setOnClickListener { move(n + 1) } }, u(60), -1)
+                r.put(text("▼", 30).apply { setOnClickListener { move(n - 1) } }, u(60), -1)
+              r.put(text("✕", 34).apply { setOnClickListener { layers.remove(n); save(); render() } }, u(70), -1)
+              r.setOnClickListener { sel = n; render() }
+            }
+          }
+
+            override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+              if (r.firstOrNull() == 0) startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 2)
+            }
+            override fun onActivityResult(c: Int, result: Int, data: Intent?) {
+              if (result != RESULT_OK || data == null) return
+              if (c == 2) startForegroundService(Intent(this, StreamService::class.java).putExtra("data", data).putExtra("code", result))
+              if (c == 3 && editing >= 0) {
+                val f = File(filesDir, "img${System.currentTimeMillis()}")
+                contentResolver.openInputStream(data.data!!)?.use { i -> f.outputStream().use { i.copyTo(it) } }
+                addLayer("image", f.path, 30)
+              }
+            }
+          }
+          EOF
+          cat > app/src/main/java/my/stream/StreamService.kt <<'EOF'
+          package my.stream
+
+          import android.app.*
+          import android.content.Intent
+          import android.media.projection.MediaProjectionManager
+          import android.os.Handler
+          import android.os.Looper
+          import android.widget.Toast
+          import com.pedro.library.base.recording.RecordController
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import android.view.MotionEvent
+          import android.view.View
+          import android.view.WindowManager
+          import android.graphics.PixelFormat
+          import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+          import com.pedro.common.ConnectChecker
+          import com.pedro.encoder.input.sources.audio.MicrophoneSource
+          import com.pedro.encoder.input.sources.audio.MixAudioSource
+          import com.pedro.encoder.input.sources.video.NoVideoSource
+          import com.pedro.encoder.input.sources.video.ScreenSource
+          import android.media.MediaCodec
+          import java.nio.ByteBuffer
+          import com.pedro.common.AudioCodec
+          import com.pedro.common.VideoCodec
+          import com.pedro.encoder.input.sources.audio.AudioSource
+          import com.pedro.encoder.input.sources.video.VideoSource
+          import com.pedro.library.base.StreamBase
+          import com.pedro.library.util.streamclient.RtmpStreamClient
+          import com.pedro.library.util.streamclient.StreamBaseClient
+          import com.pedro.library.util.streamclient.StreamClientListener
+          import com.pedro.rtmp.rtmp.RtmpClient
+
+          // своя задержка: кадры ждут в приложении, к Twitch подключаемся перед отправкой
+          class DelayedStream(context: android.content.Context, checker: ConnectChecker, video: VideoSource, audio: AudioSource)
+            : StreamBase(context, video, audio) {
+            private class Frame(val video: Boolean, val data: ByteBuffer, val info: MediaCodec.BufferInfo, val at: Long)
+            private val client = RtmpClient(checker)
+            private val streamClient = RtmpStreamClient(client, object : StreamClientListener {
+              override fun onRequestKeyframe() { requestKeyframe() }
+            })
+            private val queue = java.util.concurrent.ConcurrentLinkedQueue<Frame>()
+            private var worker: Thread? = null
+            @Volatile private var active = false
+            @Volatile var ready = false
+            var delayMs = 0L
+            var width = 1280
+            var height = 720
+            var fps = 30
+            private var sps: ByteBuffer? = null
+            private var pps: ByteBuffer? = null
+            private var vps: ByteBuffer? = null
+            private var rate = 44100
+            private var stereo = true
+            private var gotKey = false
+
+            private fun copy(b: ByteBuffer): ByteBuffer {
+              val d = b.duplicate()
+              val c = ByteBuffer.allocate(d.remaining())
+              c.put(d); c.flip()
+              return c
+            }
+
+            private fun connect(url: String) {
+              client.setVideoResolution(width, height)
+              client.setFps(fps)
+              client.setAudioInfo(rate, stereo)
+              sps?.let { client.setVideoInfo(it.duplicate(), pps?.duplicate(), vps?.duplicate()) }
+              client.connect(url)
+            }
+
+            override fun startStreamImp(endPoint: String) {
+              ready = false
+              gotKey = false
+              queue.clear()
+              active = true
+              if (delayMs == 0L) { connect(endPoint); return }
+              val start = System.currentTimeMillis()
+              worker = Thread {
+                var connected = false
+                try {
+                  while (active) {
+                    val now = System.currentTimeMillis()
+                    if (!connected && now - start >= delayMs - 1500) { connected = true; connect(endPoint) }
+                    while (ready && active) {
+                      val f = queue.peek() ?: break
+                      if (now - f.at < delayMs) break
+                      queue.poll()
+                      if (f.video) client.sendVideo(f.data, f.info) else client.sendAudio(f.data, f.info)
+                    }
+                    Thread.sleep(10)
+                  }
+                } catch (e: InterruptedException) {}
+              }.also { it.start() }
+            }
+
+            override fun stopStreamImp() {
+              active = false
+              worker?.interrupt()
+              queue.clear()
+              client.disconnect()
+            }
+
+            private fun keep(video: Boolean, b: ByteBuffer, i: MediaCodec.BufferInfo) {
+              val data = copy(b)
+              val info = MediaCodec.BufferInfo()
+              info.set(0, data.remaining(), i.presentationTimeUs, i.flags)
+              queue.add(Frame(video, data, info, System.currentTimeMillis()))
+            }
+
+            override fun getVideoDataImp(videoBuffer: ByteBuffer, info: MediaCodec.BufferInfo) {
+              if (!active) return
+              if (delayMs == 0L) { client.sendVideo(videoBuffer, info); return }
+              if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) gotKey = true
+              if (gotKey) keep(true, videoBuffer, info)
+            }
+
+            override fun getAudioDataImp(audioBuffer: ByteBuffer, info: MediaCodec.BufferInfo) {
+              if (!active) return
+              if (delayMs == 0L) client.sendAudio(audioBuffer, info) else if (gotKey) keep(false, audioBuffer, info)
+            }
+
+            override fun onVideoInfoImp(sps: ByteBuffer, pps: ByteBuffer?, vps: ByteBuffer?) {
+              this.sps = copy(sps)
+              this.pps = pps?.let { copy(it) }
+              this.vps = vps?.let { copy(it) }
+              client.setVideoInfo(sps, pps, vps)
+            }
+
+            override fun onAudioInfoImp(sampleRate: Int, isStereo: Boolean) {
+              rate = sampleRate
+              stereo = isStereo
+              client.setAudioInfo(sampleRate, isStereo)
+            }
+
+            override fun getStreamClient(): StreamBaseClient = streamClient
+            override fun setVideoCodecImp(codec: VideoCodec) { client.setVideoCodec(codec) }
+            override fun setAudioCodecImp(codec: AudioCodec) { client.setAudioCodec(codec) }
+          }
+
+          class StreamService : Service(), ConnectChecker {
+            companion object { var running = false }
+            private var stream: DelayedStream? = null
+            private val handler = Handler(Looper.getMainLooper())
+            private var audio: MixAudioSource? = null
+            private var button: TextView? = null
+            private var panel: LinearLayout? = null
+            private var chat: TextView? = null
+            private var socket: java.net.Socket? = null
+            private var muted = false
+            private var record: java.io.File? = null
+            private var kbps = 0L
+            private var target = 0
+            private val wm by lazy { getSystemService(WindowManager::class.java) }
+
+            override fun onBind(i: Intent?) = null
+
+            override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+              if (i == null || stream != null) return START_NOT_STICKY
+              getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel("live", "Эфир", NotificationManager.IMPORTANCE_LOW))
+              startForeground(1, Notification.Builder(this, "live")
+                .setSmallIcon(android.R.drawable.presence_video_online).setContentTitle("Идёт трансляция").build())
+              try {
+                val p = getSharedPreferences("s", MODE_PRIVATE)
+                @Suppress("DEPRECATION")
+                val data = i.getParcelableExtra<Intent>("data")!!
+                val projection = getSystemService(MediaProjectionManager::class.java)
+                  .getMediaProjection(i.getIntExtra("code", 0), data)!!
+                val s = DelayedStream(baseContext, this, NoVideoSource(), MicrophoneSource())
+                stream = s
+                val h = p.getInt("vh", 720) / 2 * 2
+                val w = h * 16 / 9 / 2 * 2
+                val fps = p.getInt("vfps", 30)
+                val bitrate = p.getInt("vbr", 2500) * 1000
+                if (!(s.prepareVideo(w, h, bitrate, fps = fps) && s.prepareAudio(44100, true, 128000))) {
+                  say("Телефон не поддерживает эти настройки"); stopSelf(); return START_NOT_STICKY
+                }
+                s.getGlInterface().setForceRender(true, fps)
+                s.changeVideoSource(ScreenSource(applicationContext, projection))
+                val audio = MixAudioSource(projection)
+                s.changeAudioSource(audio)
+                this.audio = audio
+                target = bitrate / 1000
+                audio.microphoneVolume = p.getInt("mic", 80) / 100f
+                audio.internalVolume = p.getInt("game", 80) / 100f
+                val delay = p.getInt("vdelay", 0).coerceIn(0, 60)
+                s.delayMs = delay * 1000L
+                s.width = w
+                s.height = h
+                s.fps = fps
+                if (delay > 0) say("Эфир начнётся на Twitch через $delay сек")
+                if (p.getInt("rec", 0) == 1) try {
+                  val file = java.io.File(getExternalFilesDir(null), "wvn_${System.currentTimeMillis()}.mp4")
+                  s.startRecord(file.path, listener = object : RecordController.Listener {
+                    override fun onStatusChange(status: RecordController.Status) {}
+                  })
+                  record = file
+                } catch (e: Exception) { say("Запись не началась: " + e.message) }
+                s.startStream("rtmp://live.twitch.tv/app/" + p.getString("key", ""))
+                running = true
+                if (android.provider.Settings.canDrawOverlays(this)) showButton()
+                val filter = ImageObjectFilterRender()
+                s.getGlInterface().setFilter(filter)
+                val start = System.currentTimeMillis()
+                handler.post(object : Runnable {
+                  var last = ""
+                  override fun run() {
+                    val p2 = getSharedPreferences("s", MODE_PRIVATE)
+                    val sec = (System.currentTimeMillis() - start) / 1000
+                    val now = "" + p2.getString("scenes", "") + p2.getInt("cur", 0) + sec
+                    if (now != last) {
+                      last = now
+                      filter.setImage(overlay(this@StreamService, w, h, sec))
+                      filter.setScale(100f, 100f)
+                      filter.setPosition(0f, 0f)
+                    }
+                    val warn = if (kbps in 1 until target * 6L / 10) "⚠ " else "● "
+                    button?.text = warn + "%02d:%02d".format(sec / 60, sec % 60) + "  " + kbps + "k" + (if (muted) "  без микро" else "")
+                    handler.postDelayed(this, 100)
+                  }
+                })
+              } catch (e: Exception) { say("Ошибка: " + e.message); stopSelf() }
+              return START_NOT_STICKY
+            }
+
+            override fun onDestroy() {
+              running = false
+              listOfNotNull<View>(button, panel, chat).forEach { wm.removeView(it) }
+              button = null; panel = null; chat = null
+              socket?.close()
+              handler.removeCallbacksAndMessages(null)
+              stream?.let { if (it.isRecording) it.stopRecord(); if (it.isStreaming) it.stopStream(); it.release() }
+              record?.let { saveToGallery(it) }
+              record = null
+              stream = null
+            }
+
+            override fun onNewBitrate(bitrate: Long) { kbps = bitrate / 1000 }
+
+            private fun window(x0: Int, y0: Int, flags: Int = 0) = WindowManager.LayoutParams(-2, -2,
+              WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or flags, PixelFormat.TRANSLUCENT)
+              .apply { gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT; x = x0; y = y0 }
+
+            private fun chip(t: String) = TextView(this).apply {
+              text = t; textSize = 14f; setTextColor(DARK); setPadding(32, 20, 32, 20)
+              background = android.graphics.drawable.GradientDrawable().apply { setColor(CREAM); cornerRadius = 40f }
+            }
+
+            private fun showButton() {
+              val b = chip("● 00:00")
+              val lp = window(40, 40)
+              var dx = 0f
+              var dy = 0f
+              var moved = false
+              b.setOnTouchListener { _, e ->
+                if (e.action == MotionEvent.ACTION_DOWN) { dx = e.rawX - lp.x; dy = e.rawY - lp.y; moved = false }
+                else if (e.action == MotionEvent.ACTION_MOVE) {
+                  if (Math.abs(e.rawX - dx - lp.x) + Math.abs(e.rawY - dy - lp.y) > 15) moved = true
+                  if (moved) { lp.x = (e.rawX - dx).toInt(); lp.y = (e.rawY - dy).toInt(); wm.updateViewLayout(b, lp) }
+                } else if (e.action == MotionEvent.ACTION_UP && !moved) togglePanel(lp.x, lp.y + b.height + 10)
+                true
+              }
+              button = b
+              wm.addView(b, lp)
+            }
+
+            private fun closePanel() { panel?.let { wm.removeView(it) }; panel = null }
+
+            private fun togglePanel(x: Int, y: Int) {
+              if (panel != null) { closePanel(); return }
+              val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+              fun item(t: String, click: () -> Unit) = box.addView(chip(t).apply { setOnClickListener { click(); closePanel() } },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+              val p = getSharedPreferences("s", MODE_PRIVATE)
+              val all = scenes(this)
+              for (n in 0 until all.length())
+                item((if (p.getInt("cur", 0) == n) "● " else "") + all.getJSONObject(n).getString("name")) { p.edit().putInt("cur", n).apply() }
+              item(if (muted) "Включить микрофон" else "Выключить микрофон") {
+                muted = !muted
+                audio?.microphoneVolume = if (muted) 0f else p.getInt("mic", 100) / 100f
+              }
+              item(if (chat == null) "Показать чат" else "Скрыть чат") { toggleChat() }
+              item("Закончить эфир") { stopSelf() }
+              panel = box
+              wm.addView(box, window(x, y))
+            }
+
+            private fun toggleChat() {
+              chat?.let { wm.removeView(it); chat = null; socket?.close(); return }
+              val channel = getSharedPreferences("s", MODE_PRIVATE).getString("channel", "")!!
+              if (channel.isEmpty()) { say("Укажите ник в настройках"); return }
+              val view = chip("Чат: подключаюсь…").apply { maxWidth = 600; alpha = 0.85f }
+              chat = view
+              wm.addView(view, window(40, 300, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
+              Thread {
+                try {
+                  val s = javax.net.ssl.SSLSocketFactory.getDefault().createSocket("irc.chat.twitch.tv", 6697)
+                  socket = s
+                  val out = s.getOutputStream()
+                  fun send(t: String) { out.write((t + "\r\n").toByteArray()); out.flush() }
+                  send("NICK justinfan4821"); send("JOIN #$channel")
+                  handler.post { view.text = "Чат подключён" }
+                  val last = ArrayDeque<String>()
+                  s.getInputStream().bufferedReader().forEachLine { line ->
+                    if (line.startsWith("PING")) send("PONG :tmi.twitch.tv")
+                    else if (" PRIVMSG #" in line) {
+                      last.addLast(line.substringAfter(":").substringBefore("!") + ": " + line.substringAfter(" PRIVMSG #").substringAfter(":"))
+                      if (last.size > 6) last.removeFirst()
+                      val t = last.joinToString("\n")
+                      handler.post { view.text = t }
+                    }
+                  }
+                } catch (e: Exception) {}
+              }.start()
+            }
+
+            private fun saveToGallery(file: java.io.File) {
+              Thread {
+                try {
+                  val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                    put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, "Movies/WVN Stream")
+                  }
+                  val uri = contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
+                  contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+                  file.delete()
+                  say("Запись сохранена в галерею")
+                } catch (e: Exception) { say("Не удалось сохранить запись: " + e.message) }
+              }.start()
+            }
+
+            private fun say(t: String) {
+              Handler(Looper.getMainLooper()).post { Toast.makeText(applicationContext, t, Toast.LENGTH_LONG).show() }
+            }
+
+            override fun onConnectionStarted(url: String) {}
+            override fun onConnectionSuccess() { stream?.ready = true; say("Вы в эфире") }
+            override fun onConnectionFailed(reason: String) { say("Не удалось подключиться: $reason"); stopSelf() }
+            override fun onDisconnect() = say("Эфир завершён")
+            override fun onAuthError() = say("Неверный ключ трансляции")
+            override fun onAuthSuccess() {}
+          }
+          EOF
+      - name: Icon
+        run: |
+          if [ -f icon.png ]; then
+            cp icon.png app/src/main/res/drawable-nodpi/app_icon.png
+            sed -i 's/<application /<application android:icon="@drawable\/app_icon" /' app/src/main/AndroidManifest.xml
+          fi
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
