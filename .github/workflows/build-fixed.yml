@@ -300,7 +300,7 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(60), 0, u(60)) }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(34), 0, u(48)) }
               if (editing >= 0) editor(root) else {
                 val head = row()
                 head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(90), u(90))
@@ -318,6 +318,15 @@ jobs:
                   tabs.put(c, 0, u(72), 0, 1f)
                 }
                 root.put(tabs, u(692), u(92), 16)
+                val pageTitle = listOf("Панель эфира", "Управление сценами", "Настройки студии")[tab]
+                val pageHint = listOf("Трансляция и параметры вещания", "Источники, оформление и переходы", "Подключения и поведение приложения")[tab]
+                root.put(text(pageTitle, 36, DARK).apply {
+                  gravity = Gravity.START
+                  typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                }, u(692), u(54), 34)
+                root.put(text(pageHint, 19, Color.rgb(105, 111, 119)).apply {
+                  gravity = Gravity.START
+                }, u(692), u(34), 2)
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
