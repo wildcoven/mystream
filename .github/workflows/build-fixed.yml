@@ -834,7 +834,25 @@ jobs:
                 }
                 r.put(text("▲", 30).apply { setOnClickListener { move(n + 1) } }, u(60), -1)
                 r.put(text("▼", 30).apply { setOnClickListener { move(n - 1) } }, u(60), -1)
-                r.put(text("✕", 34).apply { setOnClickListener { layers.remove(n); save(); render() } }, u(70), -1)
+                r.put(text("✎", 28).apply { setOnClickListener {
+                  sel = n
+                  when (l.getString("type")) {
+                    "text" -> ask("Изменить текст", l.optString("value")) { value -> l.put("value", value); save(); render() }
+                    "count" -> ask("Обратный отсчёт, минут", (l.optLong("value", 300L) / 60L).toString()) { value ->
+                      value.toLongOrNull()?.let { l.put("value", (it.coerceIn(1L, 1440L) * 60L).toString()); save(); render() }
+                    }
+                    "image" -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), 5)
+                    else -> Toast.makeText(this@MainActivity, "Таймер запускается автоматически", Toast.LENGTH_SHORT).show()
+                  }
+                } }, u(58), -1)
+                r.put(text("⧉", 28).apply { setOnClickListener {
+                  val duplicate = JSONObject(l.toString())
+                  duplicate.put("hidden", false)
+                  layers.put(duplicate)
+                  sel = layers.length() - 1
+                  save(); render()
+                } }, u(58), -1)
+                r.put(text("✕", 34).apply { setOnClickListener { layers.remove(n); sel = sel.coerceAtMost(maxOf(0, layers.length() - 1)); save(); render() } }, u(62), -1)
                 r.setOnClickListener { sel = n; render() }
               }
             }
@@ -849,10 +867,15 @@ jobs:
                 contentResolver.openInputStream(data.data!!)?.use { i -> java.io.File(filesDir, "music").outputStream().use { i.copyTo(it) } }
                 render()
               }
-              if (c == 3 && editing >= 0) {
+              if ((c == 3 || c == 5) && editing >= 0) {
                 val f = File(filesDir, "img${System.currentTimeMillis()}")
                 contentResolver.openInputStream(data.data!!)?.use { i -> f.outputStream().use { i.copyTo(it) } }
-                addLayer("image", f.path, 30)
+                if (c == 3) addLayer("image", f.path, 30)
+                else {
+                  val a = scenes(this)
+                  val layer = a.getJSONObject(editing).getJSONArray("layers").optJSONObject(sel)
+                  if (layer != null) { layer.put("value", f.path).put("chroma", false); saveScenes(a); render() }
+                }
               }
             }
           }
