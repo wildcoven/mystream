@@ -84,6 +84,7 @@ jobs:
           import android.text.InputType
           import android.view.Gravity
           import android.view.MotionEvent
+          import android.view.WindowInsets
           import android.view.View
           import android.widget.*
           import org.json.JSONArray
@@ -418,7 +419,7 @@ jobs:
                 val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
                 head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(82), u(82))
                 head.put(View(this), 0, 1, 0, 1f)
-                head.put(text(if (StreamService.running) "●  LIVE" else "●  OFFLINE", 20).apply { setBackgroundResource(R.drawable.badge) }, u(180), u(51))
+                head.put(text(if (StreamService.running) "●  LIVE" else "●  OFFLINE", 20).apply { typeface = FONT_OSWALD; letterSpacing = 0.06f; setBackgroundResource(R.drawable.badge) }, u(180), u(51))
                 root.put(head, u(692), -2)
                 val tabs = row().apply { setBackgroundResource(R.drawable.nav_bar); setPadding(u(10), 0, u(10), 0) }
                 listOf(R.drawable.ic_home to "Главная", R.drawable.ic_layers to "Сцены", R.drawable.ic_settings to "Настройки").forEachIndexed { n, t ->
@@ -435,7 +436,7 @@ jobs:
                 val pageHint = listOf("Трансляция и параметры вещания", "Источники, оформление и переходы", "Подключения и поведение приложения")[tab]
                 root.put(text(pageTitle, 36, CREAM).apply {
                   gravity = Gravity.START
-                  typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                  typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD)
                 }, u(692), u(54), 34)
                 root.put(text(pageHint, 19, Color.rgb(105, 111, 119)).apply {
                   gravity = Gravity.START
@@ -443,15 +444,6 @@ jobs:
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply {
-                id = 7
-                setBackgroundColor(Color.parseColor("#101927"))
-                isFillViewport = true
-                clipToPadding = false
-                setPadding(0, 0, 0, u(18))
-                addView(root)
-                post { scrollTo(0, old) }
-              })
               window.statusBarColor = Color.parseColor("#101927")
               window.navigationBarColor = Color.parseColor("#101927")
               if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -460,6 +452,25 @@ jobs:
                 @Suppress("DEPRECATION")
                 window.decorView.systemUiVisibility = 0
               }
+              val content = ScrollView(this).apply {
+                id = 7
+                setBackgroundColor(Color.parseColor("#101927"))
+                isFillViewport = true
+                clipToPadding = false
+                addView(root)
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                  setOnApplyWindowInsetsListener { v, insets ->
+                    val bars = insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    v.setPadding(0, bars.top, 0, bars.bottom + u(18))
+                    insets
+                  }
+                } else {
+                  fitsSystemWindows = true
+                  setPadding(0, 0, 0, u(18))
+                }
+                post { scrollTo(0, old); requestApplyInsets() }
+              }
+              setContentView(content)
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
