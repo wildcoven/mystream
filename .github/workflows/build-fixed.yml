@@ -358,16 +358,25 @@ jobs:
             }
 
             private fun settings(root: LinearLayout) {
-              fun item(t: String, click: () -> Unit) = root.put(text(t, 28).apply { background = box(DARK); setOnClickListener { click() } }, u(692), u(90), 30)
+              section(root, "Настройки студии", "Управление подключениями, оверлеем и дополнительными функциями")
+              fun item(t: String, click: () -> Unit) {
+                val r = root.card(92)
+                r.put(text(t, 23, CREAM).apply { gravity = Gravity.START; setPadding(u(8), 0, u(8), 0) }, 0, -2, 0, 1f)
+                r.put(text("›", 38, CREAM), -2, -2)
+                r.setOnClickListener { click() }
+              }
+              section(root, "Оверлей и управление")
               item(if (android.provider.Settings.canDrawOverlays(this)) "Кнопка поверх игры: разрешена" else "Разрешить кнопку поверх игры") {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
               }
+              section(root, "Площадки и трансляция")
               item("Название эфира (на сайте Twitch)") {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://dashboard.twitch.tv/stream-manager")))
               }
               item(if (prefs.getString("server", "").isNullOrEmpty()) "Сервер: Twitch" else "Сервер: свой RTMP") {
                 ask("RTMP-адрес (пусто = Twitch)", prefs.getString("server", "")!!) { prefs.edit().putString("server", it.trim()).apply(); render() }
               }
+              section(root, "Дополнительные функции")
               item("Кнопка в игре: " + if (prefs.getBoolean("small", false)) "маленькая" else "обычная") {
                 prefs.edit().putBoolean("small", !prefs.getBoolean("small", false)).apply(); render()
               }
@@ -380,10 +389,13 @@ jobs:
               item("Переходы сцен: " + if (prefs.getBoolean("fade", true)) "плавные" else "выкл") {
                 prefs.edit().putBoolean("fade", !prefs.getBoolean("fade", true)).apply(); render()
               }
+              section(root, "Чат и оформление")
               item("Канал для чата: " + prefs.getString("channel", "")) {
                 ask("Ваш ник на Twitch", prefs.getString("channel", "")!!) { prefs.edit().putString("channel", it.trim().lowercase()).apply(); render() }
               }
-              root.put(text("Версия приложения: 6.2", 28, DARK), -2, -2, 60)
+              val version = root.card(70)
+              version.put(text("MYSTREAM  ·  Версия 6.2", 19, Color.parseColor("#89919C")), -2, -2)
+              root.put(version, u(692), u(70), 36)
             }
 
             private fun play(root: LinearLayout) {
@@ -396,22 +408,25 @@ jobs:
               val ink = if (live) DARK else CREAM
               start.put(icon(if (live) R.drawable.ic_stop else R.drawable.ic_play).apply { setColorFilter(ink) }, u(48), u(48))
               start.put(text(if (live) "   Остановить" else "   Начать эфир", 36, ink), -2, -2)
-              root.put(start, u(692), u(150), 40)
+              root.put(start, u(692), u(142), 28)
               start.setOnClickListener {
                 if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); StreamService.running = false; render() }
                 else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ", Toast.LENGTH_SHORT).show()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
               }
               section(root, "Параметры трансляции", "Качество изображения, звук и сохранение эфира")
+              val status = root.card(72)
+              status.put(text(if (live) "●  ЭФИР АКТИВЕН" else "○  ГОТОВ К ТРАНСЛЯЦИИ", 20, if (live) Color.parseColor("#E58A76") else CREAM), -2, -2)
+              root.put(status, u(692), u(72), 12)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
-                val r = root.card()
+                val r = root.card(86)
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(items[prefs.getInt(key, def)] + "   ›"), -2, -2)
                 r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).apply(); render() } }
               }
               fun number(ic: Int, name: String, key: String, def: Int, min: Int, max: Int, presets: List<Int>, unit: String) {
-                val r = root.card()
+                val r = root.card(86)
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text("${prefs.getInt(key, def).coerceIn(min, max)}$unit   ›"), -2, -2)
@@ -506,7 +521,12 @@ jobs:
               sel = sel.coerceIn(0, maxOf(0, layers.length() - 1))
               val cur = layers.optJSONObject(sel)
               fun save() = saveScenes(all)
-              root.put(text("←   " + scene.getString("name"), 34, DARK).apply { setOnClickListener { editing = -1; render() } }, -2, -2)
+              val editorHead = root.card(84)
+              editorHead.put(text("←", 36, CREAM), u(54), -2)
+              editorHead.put(text(scene.getString("name"), 27, CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+              editorHead.setOnClickListener { editing = -1; render() }
+              root.put(editorHead, u(692), u(84), 18)
+              section(root, "Предпросмотр сцены", "Перемещайте и масштабируйте выбранный источник")
 
               val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(DARK) }
               val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; style = Paint.Style.STROKE; strokeWidth = 2f }
