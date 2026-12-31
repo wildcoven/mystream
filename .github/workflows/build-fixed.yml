@@ -12,6 +12,20 @@ jobs:
       - name: Create project
         run: |
           mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi app/src/main/assets
+          python3 - <<'PY'
+          import struct, zlib, math
+          w, h = 720, 405
+          raw = bytearray()
+          for y in range(h):
+              raw.append(0)
+              for x in range(w):
+                  v = int(13 + 5 * (1 - y / (h - 1)) + 2 * math.sin((x / w) * math.pi))
+                  raw.extend((v, v, v + 1))
+          def chunk(t, d):
+              return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+          open("app/src/main/res/drawable-nodpi/home_preview_bg.png", "wb").write(png)
+          PY
           curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf' -o app/src/main/assets/montserrat.ttf
           curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf' -o app/src/main/assets/oswald.ttf
           curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf' -o app/src/main/assets/open_sans.ttf
@@ -414,21 +428,24 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(22), u(18), u(22), u(34)) }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(32), u(12), u(32), u(24)) }
               var bottomTabs: LinearLayout? = null
               if (editing >= 0) {
                 editor(root)
               } else {
                 val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
                 head.put(icon(R.drawable.logo_w).apply { setColorFilter(CREAM) }, u(34), u(34))
-                head.put(text("eSports Studio", 21, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_OSWALD, Typeface.BOLD) }, 0, -2, 0, 1f)
-                head.put(text(if (StreamService.running) "● LIVE" else "● OFFLINE", 14, Color.parseColor("#AEB8C5")).apply { typeface = FONT_OPEN_SANS }, -2, -2)
-                root.put(head, u(692), u(48), 10)
-                val pageTitle = listOf("Эфир", "Сцены", "Настройки")[tab]
-                root.put(text(pageTitle, 30, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD) }, u(692), u(42), 12)
+                head.put(text("eSports Studio", 22, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD) }, 0, -2, 0, 1f)
+                head.put(text(if (tab == 0) "Мой эфир  ⌄" else listOf("", "Сцены", "Настройки")[tab], 16, Color.parseColor("#A0A0A0")).apply { typeface = FONT_OPEN_SANS }, -2, -2)
+                head.setOnClickListener { if (tab == 0) menu("Профиль эфира", listOf("Мой эфир", "Добавить профиль")) { if (it == 1) ask("Название профиля", "Мой эфир") { name -> prefs.edit().putString("profile", name.trim()).apply(); render() } } }
+                root.put(head, u(692), u(52), 8)
+                if (tab != 0) {
+                  val pageTitle = listOf("Эфир", "Сцены", "Настройки")[tab]
+                  root.put(text(pageTitle, 30, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD) }, u(692), u(42), 12)
+                }
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
                 val tabs = row().apply { gravity = Gravity.CENTER; setBackgroundColor(Color.parseColor("#0B0B0D")); setPadding(u(8), u(9), u(8), u(9)) }
-                listOf(R.drawable.ic_home to "Эфир", R.drawable.ic_layers to "Сцены", R.drawable.ic_settings to "Настройки").forEachIndexed { n, t ->
+                listOf(R.drawable.ic_live to "Эфир", R.drawable.ic_layers to "Сцены", R.drawable.ic_settings to "Настройки").forEachIndexed { n, t ->
                   val on = n == tab
                   val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
                   c.put(icon(t.first).apply { setColorFilter(if (on) CREAM else Color.parseColor("#777D86")) }, u(30), u(30))
@@ -439,8 +456,8 @@ jobs:
                 bottomTabs = tabs
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              window.statusBarColor = Color.parseColor("#101927")
-              window.navigationBarColor = Color.parseColor("#101927")
+              window.statusBarColor = Color.parseColor("#080808")
+              window.navigationBarColor = Color.parseColor("#080808")
               if (android.os.Build.VERSION.SDK_INT >= 30) {
                 window.insetsController?.setSystemBarsAppearance(0, 24)
               } else {
@@ -449,7 +466,7 @@ jobs:
               }
               val content = ScrollView(this).apply {
                 id = 7
-                setBackgroundColor(Color.parseColor("#101927"))
+                setBackgroundColor(Color.parseColor("#080808"))
                 isFillViewport = true
                 clipToPadding = false
                 addView(root)
@@ -467,7 +484,7 @@ jobs:
               }
               val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#050607")) }
               host.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-              bottomTabs?.let { host.addView(it, LinearLayout.LayoutParams(-1, u(82))) }
+              bottomTabs?.let { host.addView(it, LinearLayout.LayoutParams(-1, u(112))) }
               setContentView(host)
               if (animateTabChange && editing < 0) {
                 root.post {
@@ -548,83 +565,121 @@ jobs:
 
             private fun play(root: LinearLayout) {
               val live = StreamService.running
-              val preview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = GradientDrawable().apply { setColor(Color.parseColor("#101014")); cornerRadius = u(22).toFloat(); setStroke(u(1), Color.parseColor("#34343C")) }; setPadding(u(20), u(18), u(20), u(18)) }
-              preview.put(text("ПРЕДПРОСМОТР ЭФИРА", 15, Color.parseColor("#A1A1AA")).apply { typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD); letterSpacing = 0.06f }, -1, u(24))
-              preview.put(text("Экран игры", 22, Color.parseColor("#777780")), -1, u(88), 4)
-              root.put(preview, u(692), u(150), 10)
-              val start = row().apply {
+              val graphite = Color.parseColor("#171719")
+              val muted = Color.parseColor("#929297")
+              val accent = Color.parseColor("#9147FF")
+              val preview = FrameLayout(this).apply {
+                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = u(20).toFloat() }
+                clipToOutline = true
+              }
+              val art = ImageView(this).apply {
+                setImageResource(R.drawable.home_preview_bg)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+              }
+              preview.addView(art, FrameLayout.LayoutParams(-1, -1))
+              val status = text(if (live) "В эфире" else "Не в эфире", 16, CREAM).apply {
+                typeface = Typeface.create(FONT_OPEN_SANS, Typeface.BOLD)
+                background = GradientDrawable().apply { setColor(Color.parseColor("#D9000000")); cornerRadius = u(12).toFloat() }
+                setPadding(u(18), u(9), u(18), u(9))
                 gravity = Gravity.CENTER
-                background = if (live) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#9E443D"), Color.parseColor("#6F2828")); cornerRadius = u(24).toFloat() } else GradientDrawable().apply { setColor(Color.parseColor("#111A25")); cornerRadius = u(24).toFloat(); setStroke(u(1), Color.parseColor("#344456")) }
-                elevation = u(5).toFloat()
               }
-              val ink = CREAM
-              start.put(icon(if (live) R.drawable.ic_stop else R.drawable.ic_play).apply { setColorFilter(ink) }, u(48), u(48))
-              start.put(text(if (live) "Остановить эфир" else "Начать эфир", 27, ink).apply { typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD) }, -2, -2)
-              root.put(start, u(692), u(124), 24)
-              start.setOnClickListener {
-                if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); StreamService.running = false; render() }
-                else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ", Toast.LENGTH_SHORT).show()
-                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA), 1)
-              }
-              section(root, "Параметры трансляции", "Качество изображения, звук и сохранение эфира")
-              val status = root.card(72)
-              status.put(text(if (live) "●  ЭФИР АКТИВЕН" else "○  ГОТОВ К ТРАНСЛЯЦИИ", 20, if (live) Color.parseColor("#E58A76") else CREAM), -2, -2)
-              fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
-                val r = root.card(96)
-                r.put(icon(ic), u(40), u(40))
-                r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
-                r.put(text(items[prefs.getInt(key, def)] + "   ›"), -2, -2)
-                r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).apply(); render() } }
-              }
-              fun number(ic: Int, name: String, key: String, def: Int, min: Int, max: Int, presets: List<Int>, unit: String) {
-                val r = root.card(90)
-                r.put(icon(ic), u(40), u(40))
-                r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
-                r.put(text("${prefs.getInt(key, def).coerceIn(min, max)}$unit   ›"), -2, -2)
-                fun set(v: Int) { prefs.edit().putInt(key, v.coerceIn(min, max)).apply(); render() }
-                r.setOnClickListener {
-                  menu(name, presets.map { "$it$unit" } + "Своё значение…") { m ->
-                    if (m < presets.size) set(presets[m])
-                    else ask("$name: от $min до $max", prefs.getInt(key, def).toString()) { t -> t.trim().toIntOrNull()?.let { set(it) } }
-                  }
+              preview.addView(status, FrameLayout.LayoutParams(-2, u(42), Gravity.TOP or Gravity.LEFT).apply { leftMargin = u(20); topMargin = u(18) })
+              val meta = row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(u(22), 0, u(22), 0)
+                background = GradientDrawable().apply {
+                  colors = intArrayOf(Color.TRANSPARENT, Color.parseColor("#E6000000"))
+                  orientation = GradientDrawable.Orientation.TOP_BOTTOM
                 }
               }
-              number(R.drawable.ic_quality, "Качество", "vh", 720, 240, 1440, listOf(480, 720, 1080), "p")
-              number(R.drawable.ic_fps, "FPS", "vfps", 30, 10, 120, listOf(30, 60), "")
-              number(R.drawable.ic_delay, "Задержка эфира", "vdelay", 0, 0, 60, listOf(0, 10, 30, 60), " сек")
-              number(R.drawable.ic_bitrate, "Битрейт, кбит/с", "vbr", 2500, 500, 12000, listOf(2500, 3500, 4500, 6000), "")
-              choice(R.drawable.ic_live, "Запись на телефон", "rec", listOf("выкл", "вкл"), 0)
-              choice(R.drawable.ic_mic, "Шумоподавление", "ns", listOf("выкл", "вкл"), 0)
-              fun volume(ic: Int, name: String, key: String) {
-                val r = root.card(94)
-                r.put(icon(ic), u(40), u(40))
-                r.put(text("   $name", 20), u(270), -2)
-                r.put(SeekBar(this).apply {
-                  progress = prefs.getInt(key, 100); progressDrawable.setTint(CREAM); thumb.setTint(CREAM)
-                  setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) {
-                      if (user) prefs.edit().putInt(key, p).apply()
-                    }
-                    override fun onStartTrackingTouch(s: SeekBar) {}
-                    override fun onStopTrackingTouch(s: SeekBar) {}
-                  })
-                }, 0, -2, 0, 1f)
+              meta.put(text("16:9", 17, CREAM).apply { gravity = Gravity.START }, 0, u(42), 0, 1f)
+              meta.put(text("${prefs.getInt("vh", 720)}p${prefs.getInt("vfps", 60)}", 17, CREAM), -2, u(42), 0)
+              meta.put(text("  ${prefs.getInt("vbr", 6000)} кбит/с", 17, CREAM), -2, u(42), 0)
+              preview.addView(meta, FrameLayout.LayoutParams(-1, u(54), Gravity.BOTTOM))
+              root.put(preview, u(692), u(390), 18)
+
+              root.put(text(if (live) "Трансляция активна" else "RTMP не подключён", 23, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD)
+              }, u(692), u(38), 22)
+              root.put(text(if (live) "Ваш эфир сейчас транслируется" else "Добавьте ключ трансляции, чтобы выйти в эфир", 17, muted).apply {
+                gravity = Gravity.START
+              }, u(692), u(30), 0)
+
+              val test = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { setColor(graphite); cornerRadius = u(22).toFloat() }
+                setPadding(u(22), u(16), u(20), u(16))
               }
-              volume(R.drawable.ic_mic, "Громкость микрофона", "mic")
-              volume(R.drawable.ic_volume, "Громкость игры", "game")
-              section(root, "Подключение", "Ключ трансляции хранится только на устройстве")
-              val k = root.card(82)
-              k.put(icon(R.drawable.ic_key), u(40), u(40))
-              k.put(EditText(this).apply {
-                hint = "КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(CREAM); background = null
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextSize(0, u(22).toFloat()); setText(prefs.getString("key", ""))
-                addTextChangedListener(object : android.text.TextWatcher {
-                  override fun afterTextChanged(s: android.text.Editable) { prefs.edit().putString("key", s.toString().trim()).apply() }
-                  override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-                  override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-                })
-              }, 0, -2, 0, 1f)
+              val testRow = row()
+              val testText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+              testText.put(text("Тестовый эфир", 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_OPEN_SANS, Typeface.MEDIUM) }, -1, u(30))
+              testText.put(text("Проверка без зрителей", 16, muted).apply { gravity = Gravity.START }, -1, u(25), 2)
+              testRow.put(testText, 0, u(58), 0, 1f)
+              val testSwitch = Switch(this).apply {
+                isChecked = prefs.getBoolean("testStream", false)
+                thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                trackTintList = android.content.res.ColorStateList.valueOf(if (isChecked) accent else Color.parseColor("#55555B"))
+                setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("testStream", checked).apply(); trackTintList = android.content.res.ColorStateList.valueOf(if (checked) accent else Color.parseColor("#55555B")) }
+              }
+              testRow.put(testSwitch, u(72), u(54))
+              test.put(testRow, -1, u(58))
+              root.put(test, u(692), u(100), 22)
+
+              root.put(text("Осталось перед эфиром", 21, CREAM).apply {
+                gravity = Gravity.START; typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD)
+              }, u(692), u(34), 24)
+              val checklist = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { setColor(graphite); cornerRadius = u(22).toFloat() }
+                setPadding(u(22), u(6), u(22), u(6))
+              }
+              fun checkRow(label: String, value: String, ready: Boolean, action: () -> Unit) {
+                val r = row().apply { minimumHeight = u(66) }
+                r.put(text("●", 13, if (ready) Color.parseColor("#65C78A") else Color.parseColor("#E3A52E")), u(22), u(24))
+                r.put(text(label, 17, CREAM).apply { gravity = Gravity.START; setPadding(u(10), 0, 0, 0) }, 0, -2, 0, 1f)
+                r.put(text(value, 16, Color.parseColor("#F0F0F0")).apply { typeface = Typeface.create(FONT_OPEN_SANS, Typeface.BOLD) }, -2, -2)
+                r.setOnClickListener { action() }
+                checklist.put(r, -1, u(66))
+              }
+              val keyReady = !prefs.getString("key", "").isNullOrBlank()
+              val micReady = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+              val overlayReady = android.provider.Settings.canDrawOverlays(this)
+              checkRow("Ключ RTMP", if (keyReady) "Введён" else "Ввести ключ", keyReady) {
+                ask("Ключ трансляции RTMP", prefs.getString("key", "") ?: "") { value -> prefs.edit().putString("key", value.trim()).apply(); render() }
+              }
+              checklist.put(View(this).apply { setBackgroundColor(Color.parseColor("#29292D")) }, -1, u(1))
+              checkRow("Доступ к микрофону", if (micReady) "Разрешён" else "Разрешить", micReady) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+              }
+              checklist.put(View(this).apply { setBackgroundColor(Color.parseColor("#29292D")) }, -1, u(1))
+              checkRow("Кнопка поверх игры", if (overlayReady) "Разрешена" else "Разрешить", overlayReady) {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+              }
+              root.put(checklist, u(692), -2, 10)
+
+              val actionRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+              val mute = text(if (prefs.getBoolean("micMuted", false)) "♫" else "♬", 25, Color.parseColor("#E3A52E")).apply {
+                background = GradientDrawable().apply { setColor(graphite); cornerRadius = u(18).toFloat() }
+                setOnClickListener { prefs.edit().putBoolean("micMuted", !prefs.getBoolean("micMuted", false)).apply(); render() }
+              }
+              actionRow.put(mute, u(104), u(94))
+              val start = text(if (live) "Остановить эфир" else if (keyReady) "Начать эфир" else "Добавить RTMP-ключ", 19, Color.WHITE).apply {
+                typeface = Typeface.create(FONT_OPEN_SANS, Typeface.BOLD)
+                background = GradientDrawable().apply {
+                  colors = if (live) intArrayOf(Color.parseColor("#D84A4A"), Color.parseColor("#A82D38")) else intArrayOf(Color.parseColor("#9847FF"), Color.parseColor("#7A2CE8"))
+                  orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                  cornerRadius = u(18).toFloat()
+                }
+                setOnClickListener {
+                  if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); StreamService.running = false; render() }
+                  else if (prefs.getString("key", "").isNullOrBlank()) {
+                    ask("Ключ трансляции RTMP", "") { value -> prefs.edit().putString("key", value.trim()).apply(); render() }
+                  } else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA), 1)
+                }
+              }
+              actionRow.put(start, 0, u(94), 0, 1f)
+              root.put(actionRow, u(692), u(94), 18)
             }
 
             private fun list(root: LinearLayout) {
