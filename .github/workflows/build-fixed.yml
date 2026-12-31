@@ -1075,7 +1075,18 @@ jobs:
             cp icon.png app/src/main/res/drawable-nodpi/app_icon.png
             sed -i 's/<application /<application android:icon="@drawable\/app_icon" /' app/src/main/AndroidManifest.xml
           fi
-      - run: gradle assembleDebug
+      - name: Verify Android project and available build tasks
+        run: |
+          echo "Project root: $PWD"
+          echo "Generated Gradle files:"
+          find . -maxdepth 3 -type f \( -name 'settings.gradle' -o -name 'build.gradle' -o -name 'gradle.properties' \) -print
+          test -f settings.gradle
+          test -f app/build.gradle
+          grep -q "include ':app'" settings.gradle
+          grep -q "com.android.application" app/build.gradle
+          gradle --no-daemon --stacktrace -p . :app:tasks --all
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace -p . :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: apk
