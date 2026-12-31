@@ -11,7 +11,13 @@ jobs:
         with: { gradle-version: '8.13' }
       - name: Create project
         run: |
-          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi
+          mkdir -p app/src/main/java/my/stream app/src/main/res/drawable-nodpi app/src/main/assets
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf' -o app/src/main/assets/montserrat.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf' -o app/src/main/assets/oswald.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf' -o app/src/main/assets/open_sans.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt' -o app/src/main/assets/OFL-Montserrat.txt
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/OFL.txt' -o app/src/main/assets/OFL-Oswald.txt
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OFL.txt' -o app/src/main/assets/OFL-OpenSans.txt
           unzip -o -j stream_overlay_icons.zip '*.png' -d app/src/main/res/drawable-nodpi
           unzip -o -j icons.zip '*.png' -d app/src/main/res/drawable-nodpi
           cat > settings.gradle <<'EOF'
@@ -122,9 +128,12 @@ jobs:
             color = CREAM; textSize = h * l.getInt("size") / 400f; typeface = fonts[l.optInt("font") % fonts.size]; textAlign = Paint.Align.CENTER; setShadowLayer(6f, 0f, 2f, Color.BLACK)
           }
 
+          lateinit var FONT_MONTSERRAT: Typeface
+          lateinit var FONT_OSWALD: Typeface
+          lateinit var FONT_OPEN_SANS: Typeface
           val fonts by lazy {
-            listOf(Typeface.DEFAULT, Typeface.DEFAULT_BOLD, Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC),
-              Typeface.create(Typeface.SERIF, Typeface.BOLD), Typeface.MONOSPACE, Typeface.create("cursive", Typeface.BOLD))
+            listOf(FONT_OPEN_SANS, Typeface.create(FONT_OPEN_SANS, Typeface.BOLD),
+              Typeface.create(FONT_OSWALD, Typeface.BOLD), Typeface.create(FONT_MONTSERRAT, Typeface.BOLD))
           }
           var hideText = ""
           @Volatile var cameraOverlayFrame: Bitmap? = null
@@ -247,7 +256,7 @@ jobs:
             }
             private fun section(root: LinearLayout, title: String, subtitle: String = "") {
               root.put(text(title.uppercase(), 19, Color.parseColor("#7A818B")).apply {
-                gravity = Gravity.START; typeface = Typeface.create("sans-serif", Typeface.BOLD); letterSpacing = 0.08f
+                gravity = Gravity.START; typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD); letterSpacing = 0.08f
               }, u(692), u(30), 28)
               if (subtitle.isNotEmpty()) root.put(text(subtitle, 17, Color.parseColor("#7A818B")).apply {
                 gravity = Gravity.START
@@ -256,6 +265,7 @@ jobs:
 
             private fun text(t: String, px: Int = 24, c: Int = CREAM) = TextView(this).apply {
               text = t; setTextColor(c); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER
+              typeface = FONT_OPEN_SANS
               includeFontPadding = false
               setLineSpacing(u(3).toFloat(), 1.02f)
             }
@@ -283,7 +293,7 @@ jobs:
                 elevation = u(16).toFloat()
                 setPadding(u(34), u(34), u(34), u(30))
               }
-              c.put(text(title, 32).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD); gravity = Gravity.START }, -1, u(58))
+              c.put(text(title, 32).apply { typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD); gravity = Gravity.START }, -1, u(58))
               c.put(text("НАСТРОЙКА  /  WVN STUDIO", 13, Color.parseColor("#AAB4C2")).apply { letterSpacing = 0.16f; gravity = Gravity.START }, -1, u(28), 2)
               fill(c, d)
               d.setContentView(ScrollView(this).apply { addView(c) })
@@ -313,7 +323,7 @@ jobs:
             }
             private fun ask(title: String, old: String, done: (String) -> Unit) = popup(title) { c, d ->
               val e = EditText(this).apply {
-                setText(old); setTextColor(CREAM); setTextSize(0, u(30).toFloat()); setSingleLine(); setSelectAllOnFocus(true)
+                setText(old); setTextColor(CREAM); setTextSize(0, u(30).toFloat()); typeface = FONT_OPEN_SANS; setSingleLine(); setSelectAllOnFocus(true)
                 background = GradientDrawable().apply { setColor(Color.parseColor("#1B2430")); cornerRadius = u(18).toFloat(); setStroke(u(2), Color.parseColor("#697789")) }
                 setPadding(u(28), 0, u(28), 0)
                 setHintTextColor(Color.parseColor("#AAB4C2"))
@@ -344,6 +354,9 @@ jobs:
                 prefs.edit().putString("crash", e.stackTraceToString().take(3500)).commit()
                 old?.uncaughtException(t, e)
               }
+              FONT_MONTSERRAT = Typeface.createFromAsset(assets, "montserrat.ttf")
+              FONT_OSWALD = Typeface.createFromAsset(assets, "oswald.ttf")
+              FONT_OPEN_SANS = Typeface.createFromAsset(assets, "open_sans.ttf")
               val previousCrash = prefs.getString("crash", null)
               if (!previousCrash.isNullOrBlank()) {
                 prefs.edit().remove("crash").commit()
