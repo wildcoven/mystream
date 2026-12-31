@@ -92,8 +92,8 @@ jobs:
           import java.io.File
           import java.util.LinkedHashMap
 
-          val DARK = Color.parseColor("#101927")
-          val CREAM = Color.parseColor("#DCE6F2")
+          val DARK = Color.parseColor("#05070B")
+          val CREAM = Color.parseColor("#E6EDF5")
 
           private var cachedRawScenes: String? = null
           private var cachedScenes: JSONArray? = null
@@ -253,7 +253,7 @@ jobs:
 
             private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(26).toFloat() }
             private fun outlined(color: Int = DARK) = GradientDrawable().apply {
-              setColor(color); cornerRadius = u(26).toFloat(); setStroke(u(2), Color.parseColor("#465365"))
+              setColor(if (color == DARK) Color.parseColor("#0D121A") else color); cornerRadius = u(24).toFloat(); setStroke(u(1), Color.parseColor("#202B39"))
             }
             private fun section(root: LinearLayout, title: String, subtitle: String = "") {
               root.put(text(title.uppercase(), 19, Color.parseColor("#7A818B")).apply {
@@ -286,7 +286,7 @@ jobs:
               val c = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                  colors = intArrayOf(Color.parseColor("#303B4B"), Color.parseColor("#202835"))
+                  colors = intArrayOf(Color.parseColor("#151D28"), Color.parseColor("#0B1017"))
                   orientation = GradientDrawable.Orientation.TL_BR
                   cornerRadius = u(30).toFloat()
                   setStroke(u(2), Color.parseColor("#697789"))
@@ -325,7 +325,7 @@ jobs:
             private fun ask(title: String, old: String, done: (String) -> Unit) = popup(title) { c, d ->
               val e = EditText(this).apply {
                 setText(old); setTextColor(CREAM); setTextSize(0, u(30).toFloat()); typeface = FONT_OPEN_SANS; setSingleLine(); setSelectAllOnFocus(true)
-                background = GradientDrawable().apply { setColor(Color.parseColor("#1B2430")); cornerRadius = u(18).toFloat(); setStroke(u(2), Color.parseColor("#697789")) }
+                background = GradientDrawable().apply { setColor(Color.parseColor("#0A0F16")); cornerRadius = u(16).toFloat(); setStroke(u(1), Color.parseColor("#293747")) }
                 setPadding(u(28), 0, u(28), 0)
                 setHintTextColor(Color.parseColor("#AAB4C2"))
                 setSelectAllOnFocus(true)
@@ -384,7 +384,7 @@ jobs:
               }
               val screen = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.parseColor("#101927"))
+                setBackgroundColor(Color.parseColor("#05070B"))
                 setPadding(u(18), u(24), u(18), u(24))
                 addView(message, LinearLayout.LayoutParams(-1, -2))
               }
@@ -414,31 +414,30 @@ jobs:
             @Deprecated("") override fun onBackPressed() { if (editing >= 0) { editing = -1; render() } else finish() }
 
             private fun render() {
-              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(34), 0, u(48)) }
+              val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(u(24), u(22), u(24), u(48)) }
               if (editing >= 0) editor(root) else {
                 val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
-                head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(82), u(82))
-                head.put(View(this), 0, 1, 0, 1f)
-                head.put(text(if (StreamService.running) "●  LIVE" else "●  OFFLINE", 20).apply { typeface = FONT_OSWALD; letterSpacing = 0.06f; setBackgroundResource(R.drawable.badge) }, u(180), u(51))
-                root.put(head, u(692), -2)
-                val tabs = row().apply { setBackgroundResource(R.drawable.nav_bar); setPadding(u(10), 0, u(10), 0) }
+                head.put(icon(R.drawable.logo_w).apply { setColorFilter(CREAM) }, u(58), u(58))
+                head.put(text("WVN STREAM", 22, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_OSWALD, Typeface.BOLD); letterSpacing = 0.10f }, 0, -2, 0, 1f)
+                root.put(head, u(692), u(62))
+                val tabs = row().apply { background = GradientDrawable().apply { setColor(Color.parseColor("#0D121A")); cornerRadius = u(22).toFloat(); setStroke(u(1), Color.parseColor("#202B39")) }; setPadding(u(8), u(7), u(8), u(7)) }
                 listOf(R.drawable.ic_home to "Главная", R.drawable.ic_layers to "Сцены", R.drawable.ic_settings to "Настройки").forEachIndexed { n, t ->
                   val on = n == tab
                   val c = row().apply { gravity = Gravity.CENTER }
-                  if (on) c.setBackgroundResource(R.drawable.nav_active)
+                  if (on) c.background = GradientDrawable().apply { setColor(Color.parseColor("#202B39")); cornerRadius = u(17).toFloat(); setStroke(u(1), Color.parseColor("#344355")) }
                   c.put(icon(t.first).apply { setColorFilter(if (on) CREAM else Color.parseColor("#8292A6")) }, u(34), u(34))
-                  c.put(text("  " + t.second, 20, if (on) CREAM else Color.parseColor("#AAB6C5")), -2, -2)
+                  c.put(text("  " + t.second, 19, if (on) CREAM else Color.parseColor("#8997A8")).apply { typeface = if (on) Typeface.create(FONT_MONTSERRAT, Typeface.BOLD) else FONT_OPEN_SANS }, -2, -2)
                   c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
                   tabs.put(c, 0, u(72), 0, 1f)
                 }
-                root.put(tabs, u(692), u(92), 16)
+                root.put(tabs, u(692), u(82), 18)
                 val pageTitle = listOf("Панель эфира", "Управление сценами", "Настройки студии")[tab]
                 val pageHint = listOf("Трансляция и параметры вещания", "Источники, оформление и переходы", "Подключения и поведение приложения")[tab]
                 root.put(text(pageTitle, 36, CREAM).apply {
                   gravity = Gravity.START
                   typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD)
                 }, u(692), u(54), 34)
-                root.put(text(pageHint, 19, Color.rgb(105, 111, 119)).apply {
+                root.put(text(pageHint, 19, Color.parseColor("#8290A2")).apply {
                   gravity = Gravity.START
                 }, u(692), u(34), 2)
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
@@ -552,13 +551,13 @@ jobs:
               val live = StreamService.running
               val start = row().apply {
                 gravity = Gravity.CENTER
-                background = if (live) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#F0C9C0"), Color.parseColor("#E58A76")); cornerRadius = u(28).toFloat() } else outlined()
+                background = if (live) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#9E443D"), Color.parseColor("#6F2828")); cornerRadius = u(24).toFloat() } else GradientDrawable().apply { setColor(Color.parseColor("#111A25")); cornerRadius = u(24).toFloat(); setStroke(u(1), Color.parseColor("#344456")) }
                 elevation = u(5).toFloat()
               }
               val ink = if (live) DARK else CREAM
               start.put(icon(if (live) R.drawable.ic_stop else R.drawable.ic_play).apply { setColorFilter(ink) }, u(48), u(48))
               start.put(text(if (live) "   Остановить" else "   Начать эфир", 36, ink), -2, -2)
-              root.put(start, u(692), u(142), 28)
+              root.put(start, u(692), u(124), 24)
               start.setOnClickListener {
                 if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); StreamService.running = false; render() }
                 else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ", Toast.LENGTH_SHORT).show()
@@ -642,7 +641,7 @@ jobs:
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
                 info.put(text(name, 27, if (selected) DARK else CREAM).apply {
                   gravity = Gravity.START
-                  typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                  typeface = Typeface.create(FONT_MONTSERRAT, Typeface.BOLD)
                 }, -1, u(38))
                 info.put(text("$layerCount источников  ·  $coverLabel", 16, if (selected) Color.parseColor("#DCE6F2") else Color.parseColor("#8996A6")).apply {
                   gravity = Gravity.START
