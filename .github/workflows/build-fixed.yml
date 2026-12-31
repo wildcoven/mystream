@@ -749,6 +749,10 @@ jobs:
               var dirty = false
               view.setOnTouchListener { v, e ->
                 if (cur == null) return@setOnTouchListener false
+                if (cur.optBoolean("locked")) {
+                  if (e.actionMasked == MotionEvent.ACTION_DOWN) Toast.makeText(this, "Слой заблокирован — снимите замок в списке слоёв", Toast.LENGTH_SHORT).show()
+                  return@setOnTouchListener true
+                }
                 v.parent.requestDisallowInterceptTouchEvent(true)
                 if (e.pointerCount >= 2) {
                   val d = Math.hypot((e.getX(0) - e.getX(1)).toDouble(), (e.getY(0) - e.getY(1)).toDouble()).toFloat()
@@ -887,6 +891,9 @@ jobs:
                 r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
                   setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
                 }, u(120), -1)
+                r.put(text(if (l.optBoolean("locked")) "🔒" else "🔓", 20).apply {
+                  setOnClickListener { l.put("locked", !l.optBoolean("locked")); save(); render() }
+                }, u(54), -1)
                 fun move(to: Int) {
                   if (to < 0 || to >= layers.length()) return
                   val other = layers.getJSONObject(to)
