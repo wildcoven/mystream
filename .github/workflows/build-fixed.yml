@@ -46,10 +46,13 @@ jobs:
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
             <application android:largeHeap="true" android:label="WVN Stream" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
                 <intent-filter>
@@ -57,7 +60,7 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
-              <service android:name=".StreamService" android:foregroundServiceType="mediaProjection|microphone"/>
+              <service android:name=".StreamService" android:foregroundServiceType="mediaProjection|microphone|camera"/>
             </application>
           </manifest>
           EOF
@@ -511,7 +514,7 @@ jobs:
               start.setOnClickListener {
                 if (live) { stopService(Intent(this@MainActivity, StreamService::class.java)); StreamService.running = false; render() }
                 else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ", Toast.LENGTH_SHORT).show()
-                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
+                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA), 1)
               }
               section(root, "Параметры трансляции", "Качество изображения, звук и сохранение эфира")
               val status = root.card(72)
@@ -887,12 +890,23 @@ jobs:
           import android.content.Intent
           import android.graphics.Bitmap
           import android.graphics.PixelFormat
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.hardware.camera2.CameraCaptureSession
+          import android.hardware.camera2.CameraDevice
+          import android.hardware.camera2.CameraManager
+          import android.hardware.camera2.CaptureRequest
           import android.media.MediaCodec
           import android.media.projection.MediaProjectionManager
           import android.os.Handler
           import android.os.Looper
           import android.view.MotionEvent
           import android.view.View
+          import android.view.Gravity
+          import android.view.Surface
+          import android.view.TextureView
+          import android.widget.FrameLayout
+          import android.widget.Button
           import android.view.WindowManager
           import android.widget.LinearLayout
           import android.widget.TextView
@@ -1075,6 +1089,13 @@ jobs:
             private var kbps = 0L
             private var target = 0
             private var overlayBmp: Bitmap? = null
+            private var cameraWindow: FrameLayout? = null
+            private var cameraTexture: TextureView? = null
+            private var cameraDevice: CameraDevice? = null
+            private var cameraSession: CameraCaptureSession? = null
+            private var cameraFacingFront = true
+            private var cameraId: String? = null
+            private val cameraHandler = Handler(Looper.getMainLooper())
             private val wm by lazy { getSystemService(WindowManager::class.java) }
 
             override fun onBind(i: Intent?) = null
@@ -1173,6 +1194,7 @@ jobs:
             }
 
             override fun onDestroy() {
+              hideCameraOverlay()
               running = false
               player?.release(); player = null
               hideText = ""
@@ -1222,6 +1244,112 @@ jobs:
 
             private fun closePanel() { panel?.let { wm.removeView(it) }; panel = null }
 
+            private fun cameraDp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+            private fun hideCameraOverlay() {
+              try { cameraSession?.close() } catch (_: Exception) {}
+              cameraSession = null
+              try { cameraDevice?.close() } catch (_: Exception) {}
+              cameraDevice = null
+              cameraWindow?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+              cameraWindow = null
+              cameraTexture = null
+              cameraId = null
+            }
+
+            private fun showCameraOverlay() {
+              if (!android.provider.Settings.canDrawOverlays(this)) { say("Разрешите отображение поверх других окон"); return }
+              if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                say("Разрешите доступ к камере перед запуском эфира"); return
+              }
+              if (cameraWindow != null) return
+              val frame = FrameLayout(this).apply {
+                background = GradientDrawable().apply { setColor(Color.parseColor("#101927")); cornerRadius = cameraDp(18).toFloat(); setStroke(cameraDp(2), Color.parseColor("#7890AA")) }
+                clipToOutline = true
+                elevation = cameraDp(8).toFloat()
+              }
+              val preview = TextureView(this)
+              frame.addView(preview, FrameLayout.LayoutParams(-1, -1))
+              val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(cameraDp(8), cameraDp(4), cameraDp(8), cameraDp(4))
+                setBackgroundColor(0xCC101927.toInt())
+              }
+              fun control(label: String, action: () -> Unit) = Button(this).apply {
+                text = label; textSize = 11f; setTextColor(Color.WHITE)
+                setPadding(cameraDp(5), 0, cameraDp(5), 0)
+                setOnClickListener { action() }
+              }
+              bar.addView(control("↻") { cameraFacingFront = !cameraFacingFront; openCameraPreview() })
+              bar.addView(control("×") { hideCameraOverlay() })
+              frame.addView(bar, FrameLayout.LayoutParams(-1, cameraDp(42), Gravity.TOP))
+              val lp = WindowManager.LayoutParams(cameraDp(220), cameraDp(300),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; x = cameraDp(24); y = cameraDp(120) }
+              cameraWindow = frame
+              cameraTexture = preview
+              try { wm.addView(frame, lp) } catch (e: Exception) { cameraWindow = null; say("Не удалось открыть окно камеры: " + e.message); return }
+              if (preview.isAvailable) openCameraPreview()
+              else preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(surface: android.graphics.SurfaceTexture, width: Int, height: Int) { openCameraPreview() }
+                override fun onSurfaceTextureSizeChanged(surface: android.graphics.SurfaceTexture, width: Int, height: Int) {}
+                override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean { cameraSession?.close(); cameraSession = null; return true }
+                override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) {}
+              }
+              bar.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                  MotionEvent.ACTION_DOWN -> { bar.setTag(intArrayOf(e.rawX.toInt() - lp.x, e.rawY.toInt() - lp.y)); true }
+                  MotionEvent.ACTION_MOVE -> {
+                    val p = bar.getTag() as? IntArray
+                    if (p != null) { lp.x = e.rawX.toInt() - p[0]; lp.y = e.rawY.toInt() - p[1]; try { wm.updateViewLayout(frame, lp) } catch (_: Exception) {} }
+                    true
+                  }
+                  else -> true
+                }
+              }
+            }
+
+            private fun openCameraPreview() {
+              val preview = cameraTexture ?: return
+              if (!preview.isAvailable) return
+              try {
+                val manager = getSystemService(CameraManager::class.java)
+                val wanted = if (cameraFacingFront) android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT else android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+                val id = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) == wanted }
+                  ?: manager.cameraIdList.firstOrNull()
+                if (id == null) { say("Камера не найдена"); return }
+                cameraId = id
+                cameraSession?.close(); cameraSession = null
+                cameraDevice?.close(); cameraDevice = null
+                manager.openCamera(id, object : CameraDevice.StateCallback() {
+                  override fun onOpened(device: CameraDevice) {
+                    if (cameraWindow == null || cameraId != id) { device.close(); return }
+                    cameraDevice = device
+                    val texture = preview.surfaceTexture ?: return
+                    texture.setDefaultBufferSize(640, 480)
+                    val surface = Surface(texture)
+                    try {
+                      device.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
+                        override fun onConfigured(session: CameraCaptureSession) {
+                          if (cameraWindow == null) { session.close(); return }
+                          cameraSession = session
+                          try {
+                            val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(surface) }.build()
+                            session.setRepeatingRequest(request, null, cameraHandler)
+                          } catch (e: Exception) { say("Ошибка предпросмотра камеры: " + e.message) }
+                        }
+                        override fun onConfigureFailed(session: CameraCaptureSession) { say("Не удалось настроить камеру") }
+                      }, cameraHandler)
+                    } catch (e: Exception) { say("Не удалось запустить камеру: " + e.message) }
+                  }
+                  override fun onDisconnected(device: CameraDevice) { device.close(); if (cameraDevice == device) cameraDevice = null }
+                  override fun onError(device: CameraDevice, error: Int) { device.close(); if (cameraDevice == device) cameraDevice = null; say("Ошибка камеры: $error") }
+                }, cameraHandler)
+              } catch (e: Exception) { say("Не удалось открыть камеру: " + e.message) }
+            }
+
             private fun togglePanel(x: Int, y: Int) {
               if (panel != null) { closePanel(); return }
               val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1235,6 +1363,7 @@ jobs:
                 muted = !muted
                 audio?.microphoneVolume = if (muted) 0f else p.getInt("mic", 100) / 100f
               }
+              item(if (cameraWindow == null) "Включить камеру" else "Выключить камеру") { if (cameraWindow == null) showCameraOverlay() else hideCameraOverlay() }
               item(if (chat == null) "Показать чат" else "Скрыть чат") { toggleChat() }
               fun cover(t: String) {
                 hideText = if (hideText == t) "" else t
