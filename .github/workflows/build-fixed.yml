@@ -1325,6 +1325,26 @@ jobs:
                 override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean { cameraSession?.close(); cameraSession = null; return true }
                 override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) {}
               }
+              val resize = TextView(this).apply {
+                text = "↘"; textSize = 20f; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE); setBackgroundColor(0xCC101927.toInt())
+              }
+              frame.addView(resize, FrameLayout.LayoutParams(cameraDp(38), cameraDp(38), Gravity.BOTTOM or Gravity.RIGHT))
+              resize.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                  MotionEvent.ACTION_DOWN -> { resize.setTag(intArrayOf(e.rawX.toInt(), e.rawY.toInt(), lp.width, lp.height)); true }
+                  MotionEvent.ACTION_MOVE -> {
+                    val p = resize.getTag() as? IntArray
+                    if (p != null) {
+                      lp.width = (p[2] + e.rawX.toInt() - p[0]).coerceIn(cameraDp(140), cameraDp(360))
+                      lp.height = (p[3] + e.rawY.toInt() - p[1]).coerceIn(cameraDp(180), cameraDp(480))
+                      try { wm.updateViewLayout(frame, lp) } catch (_: Exception) {}
+                    }
+                    true
+                  }
+                  else -> true
+                }
+              }
               bar.setOnTouchListener { _, e ->
                 when (e.actionMasked) {
                   MotionEvent.ACTION_DOWN -> { bar.setTag(intArrayOf(e.rawX.toInt() - lp.x, e.rawY.toInt() - lp.y)); true }
