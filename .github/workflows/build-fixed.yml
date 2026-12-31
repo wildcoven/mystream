@@ -235,29 +235,53 @@ jobs:
 
             private fun text(t: String, px: Int = 24, c: Int = CREAM) = TextView(this).apply {
               text = t; setTextColor(c); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER
+              includeFontPadding = false
+              setLineSpacing(u(3).toFloat(), 1.02f)
             }
             private fun icon(id: Int) = ImageView(this).apply { setImageResource(id); setColorFilter(CREAM) }
             private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             private fun LinearLayout.put(v: View, w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
               addView(v, LinearLayout.LayoutParams(w, h, weight).apply { topMargin = u(top) })
             private fun LinearLayout.card(h: Int = 68) = row().also {
-              it.background = box(DARK); it.setPadding(u(32), 0, u(24), 0); put(it, u(692), u(h), 14)
+              it.background = outlined()
+              it.elevation = u(3).toFloat()
+              it.setPadding(u(28), u(8), u(24), u(8))
+              put(it, u(692), u(h), 14)
             }
             private fun popup(title: String, fill: (LinearLayout, android.app.Dialog) -> Unit) {
               val d = android.app.Dialog(this)
               d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
               val c = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = outlined(); setPadding(u(30), u(30), u(30), u(26))
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                  colors = intArrayOf(Color.parseColor("#303B4B"), Color.parseColor("#202835"))
+                  orientation = GradientDrawable.Orientation.TL_BR
+                  cornerRadius = u(30).toFloat()
+                  setStroke(u(2), Color.parseColor("#697789"))
+                }
+                elevation = u(16).toFloat()
+                setPadding(u(34), u(34), u(34), u(30))
               }
-              c.put(text(title, 36).apply { typeface = Typeface.DEFAULT_BOLD }, -1, -2)
+              c.put(text(title, 32).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD); gravity = Gravity.START }, -1, u(58))
+              c.put(text("НАСТРОЙКА  /  WVN STUDIO", 13, Color.parseColor("#AAB4C2")).apply { letterSpacing = 0.16f; gravity = Gravity.START }, -1, u(28), 2)
               fill(c, d)
               d.setContentView(ScrollView(this).apply { addView(c) })
               d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
               d.show()
               d.window?.setLayout(u(640), -2)
             }
-            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 28, if (filled) DARK else CREAM).apply {
-              background = box(if (filled) CREAM else Color.TRANSPARENT).apply { setStroke(u(2), CREAM) }
+            private fun pill(t: String, filled: Boolean, click: () -> Unit) = text(t, 25, if (filled) DARK else CREAM).apply {
+              background = if (filled) GradientDrawable().apply {
+                colors = intArrayOf(Color.parseColor("#F2EEE8"), Color.parseColor("#D9D5CF"))
+                orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                cornerRadius = u(20).toFloat()
+              } else GradientDrawable().apply {
+                colors = intArrayOf(Color.parseColor("#394657"), Color.parseColor("#293443"))
+                orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                cornerRadius = u(20).toFloat()
+                setStroke(u(1), Color.parseColor("#697789"))
+              }
+              elevation = u(2).toFloat()
               setOnClickListener { click() }
             }
             private fun menu(title: String, items: List<String>, pick: (Int) -> Unit) = popup(title) { c, d ->
@@ -269,7 +293,10 @@ jobs:
             private fun ask(title: String, old: String, done: (String) -> Unit) = popup(title) { c, d ->
               val e = EditText(this).apply {
                 setText(old); setTextColor(CREAM); setTextSize(0, u(30).toFloat()); setSingleLine(); setSelectAllOnFocus(true)
-                background = box(Color.TRANSPARENT).apply { setStroke(u(2), CREAM) }; setPadding(u(28), 0, u(28), 0)
+                background = GradientDrawable().apply { setColor(Color.parseColor("#1B2430")); cornerRadius = u(18).toFloat(); setStroke(u(2), Color.parseColor("#697789")) }
+                setPadding(u(28), 0, u(28), 0)
+                setHintTextColor(Color.parseColor("#AAB4C2"))
+                setSelectAllOnFocus(true)
               }
               c.put(e, -1, u(84), 20)
               c.put(pill("Сохранить", true) { d.dismiss(); done(e.text.toString()) }, -1, u(84), 20)
@@ -360,9 +387,10 @@ jobs:
             private fun settings(root: LinearLayout) {
               section(root, "Настройки студии", "Управление подключениями, оверлеем и дополнительными функциями")
               fun item(t: String, click: () -> Unit) {
-                val r = root.card(92)
-                r.put(text(t, 23, CREAM).apply { gravity = Gravity.START; setPadding(u(8), 0, u(8), 0) }, 0, -2, 0, 1f)
-                r.put(text("›", 38, CREAM), -2, -2)
+                val r = root.card(96)
+                r.put(text("◆", 15, Color.parseColor("#AAB4C2")), u(30), -2)
+                r.put(text(t, 22, CREAM).apply { gravity = Gravity.START; setPadding(u(8), 0, u(8), 0) }, 0, -2, 0, 1f)
+                r.put(text("›", 38, Color.parseColor("#AAB4C2")), -2, -2)
                 r.setOnClickListener { click() }
               }
               section(root, "Оверлей и управление")
@@ -419,14 +447,14 @@ jobs:
               status.put(text(if (live) "●  ЭФИР АКТИВЕН" else "○  ГОТОВ К ТРАНСЛЯЦИИ", 20, if (live) Color.parseColor("#E58A76") else CREAM), -2, -2)
               root.put(status, u(692), u(72), 12)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
-                val r = root.card(86)
+                val r = root.card(90)
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(items[prefs.getInt(key, def)] + "   ›"), -2, -2)
                 r.setOnClickListener { menu(name, items) { prefs.edit().putInt(key, it).apply(); render() } }
               }
               fun number(ic: Int, name: String, key: String, def: Int, min: Int, max: Int, presets: List<Int>, unit: String) {
-                val r = root.card(86)
+                val r = root.card(90)
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("    $name").apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text("${prefs.getInt(key, def).coerceIn(min, max)}$unit   ›"), -2, -2)
@@ -445,7 +473,7 @@ jobs:
               choice(R.drawable.ic_live, "Запись на телефон", "rec", listOf("выкл", "вкл"), 0)
               choice(R.drawable.ic_mic, "Шумоподавление", "ns", listOf("выкл", "вкл"), 0)
               fun volume(ic: Int, name: String, key: String) {
-                val r = root.card()
+                val r = root.card(88)
                 r.put(icon(ic), u(40), u(40))
                 r.put(text("   $name", 20), u(270), -2)
                 r.put(SeekBar(this).apply {
@@ -541,7 +569,12 @@ jobs:
               root.put(editorHead, u(692), u(84), 18)
               section(root, "Предпросмотр сцены", "Перемещайте и масштабируйте выбранный источник")
 
-              val view = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; background = box(DARK) }
+              val view = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_XY
+                background = GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#202835"), Color.parseColor("#111820")); orientation = GradientDrawable.Orientation.TL_BR; cornerRadius = u(24).toFloat(); setStroke(u(2), Color.parseColor("#718096")) }
+                elevation = u(5).toFloat()
+                clipToOutline = true
+              }
               val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; style = Paint.Style.STROKE; strokeWidth = 2f }
               val handleBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; style = Paint.Style.FILL }
               val handleTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DARK; textSize = 24f; textAlign = Paint.Align.CENTER }
