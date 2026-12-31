@@ -455,9 +455,31 @@ jobs:
                 ask("RTMP-адрес (пусто = Twitch)", prefs.getString("server", "")!!) { prefs.edit().putString("server", it.trim()).apply(); render() }
               }
               section(root, "Дополнительные функции")
-              item("Кнопка в игре: " + if (prefs.getBoolean("small", false)) "маленькая" else "обычная") {
-                prefs.edit().putBoolean("small", !prefs.getBoolean("small", false)).apply(); render()
+              fun overlaySlider(title: String, key: String, min: Int, max: Int, unit: String) {
+                val r = root.card(84)
+                val defaultValue = if (key == "overlaySize") 100 else 90
+                val value = text("${prefs.getInt(key, defaultValue)}$unit", 19, CREAM)
+                r.orientation = LinearLayout.VERTICAL
+                r.put(row().apply {
+                  put(text(title, 19, CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                  put(value, u(92), -2)
+                }, -1, u(30))
+                r.put(SeekBar(this).apply {
+                  this.max = max - min
+                  progress = prefs.getInt(key, defaultValue).coerceIn(min, max) - min
+                  progressDrawable.setTint(Color.parseColor("#527DA8"))
+                  thumb.setTint(Color.parseColor("#9ABDE8"))
+                  setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) {
+                      if (user) { val v = p + min; value.text = "$v$unit"; prefs.edit().putInt(key, v).apply() }
+                    }
+                    override fun onStartTrackingTouch(s: SeekBar) {}
+                    override fun onStopTrackingTouch(s: SeekBar) {}
+                  })
+                }, -1, u(34), 2)
               }
+              overlaySlider("Размер плавающей кнопки", "overlaySize", 60, 160, "%")
+              overlaySlider("Прозрачность плавающей кнопки", "overlayAlpha", 20, 100, "%")
               item(if (prefs.getString("server2", "").isNullOrEmpty()) "Вторая площадка: нет" else "Вторая площадка: есть") {
                 ask("rtmp-адрес/ключ второй площадки", prefs.getString("server2", "")!!) { prefs.edit().putString("server2", it.trim()).apply(); render() }
               }
@@ -1117,7 +1139,8 @@ jobs:
                     if (sec != lastSec) {
                       lastSec = sec
                       val warn = if (kbps in 1 until target * 6L / 10) "⚠ " else "● "
-                      if (p2.getBoolean("small", false)) { button?.text = warn; button?.alpha = 0.5f } else button?.text = warn + "%02d:%02d".format(sec / 60, sec % 60) + "  " + kbps + "k" + (if (muted) "  без микро" else "")
+                      if (p2.getBoolean("small", false)) button?.text = warn else button?.text = warn + "%02d:%02d".format(sec / 60, sec % 60) + "  " + kbps + "k" + (if (muted) "  без микро" else "")
+                      button?.alpha = p2.getInt("overlayAlpha", 90).coerceIn(20, 100) / 100f
                     }
                     handler.postDelayed(this, if (step < 8) 50L else 250L)
                   }
@@ -1149,8 +1172,11 @@ jobs:
               .apply { gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT; x = x0; y = y0 }
 
             private fun chip(t: String) = TextView(this).apply {
-              text = t; textSize = 14f; setTextColor(DARK); setPadding(32, 20, 32, 20)
-              background = android.graphics.drawable.GradientDrawable().apply { setColor(CREAM); cornerRadius = 40f }
+              val scale = getSharedPreferences("s", MODE_PRIVATE).getInt("overlaySize", 100).coerceIn(60, 160) / 100f
+              text = t; textSize = 14f * scale; setTextColor(DARK)
+              setPadding((32 * scale).toInt(), (20 * scale).toInt(), (32 * scale).toInt(), (20 * scale).toInt())
+              alpha = getSharedPreferences("s", MODE_PRIVATE).getInt("overlayAlpha", 90).coerceIn(20, 100) / 100f
+              background = android.graphics.drawable.GradientDrawable().apply { setColor(CREAM); cornerRadius = 40f * scale }
             }
 
             private fun showButton() {
