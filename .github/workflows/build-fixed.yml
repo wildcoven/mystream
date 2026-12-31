@@ -473,7 +473,6 @@ jobs:
               }
               val version = root.card(70)
               version.put(text("MYSTREAM  ·  Версия 6.2", 19, Color.parseColor("#89919C")), -2, -2)
-              root.put(version, u(692), u(70), 36)
             }
 
             private fun play(root: LinearLayout) {
@@ -495,7 +494,6 @@ jobs:
               section(root, "Параметры трансляции", "Качество изображения, звук и сохранение эфира")
               val status = root.card(72)
               status.put(text(if (live) "●  ЭФИР АКТИВЕН" else "○  ГОТОВ К ТРАНСЛЯЦИИ", 20, if (live) Color.parseColor("#E58A76") else CREAM), -2, -2)
-              root.put(status, u(692), u(72), 12)
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
                 val r = root.card(90)
                 r.put(icon(ic), u(40), u(40))
@@ -590,7 +588,6 @@ jobs:
               if (a.length() == 0) {
                 val empty = root.card(112)
                 empty.put(text("Пока нет сцен. Создайте первую сцену, чтобы начать оформление эфира.", 20, Color.rgb(145, 151, 160)), -1, -2)
-                root.put(empty, u(692), u(112), 14)
               }
               root.put(text("+  Создать сцену", 25).apply {
                 background = GradientDrawable().apply {
@@ -634,7 +631,6 @@ jobs:
               }, 0, -2, 0, 1f)
               editorHead.put(text("ГОТОВО", 15, Color.parseColor("#C8D1DC")), u(90), -2)
               editorHead.setOnClickListener { editing = -1; render() }
-              root.put(editorHead, u(692), u(84), 18)
               section(root, "Предпросмотр сцены", "Перемещайте и масштабируйте выбранный источник")
 
               val view = ImageView(this).apply {
@@ -725,7 +721,6 @@ jobs:
               if (layers.length() == 0) {
                 val empty = root.card(86)
                 empty.put(text("В этой сцене пока нет источников. Добавьте изображение, текст или таймер.", 19, Color.rgb(145, 151, 160)), -1, -2)
-                root.put(empty, u(692), u(86), 14)
               }
               section(root, "Свойства источника", "Размер, положение, прозрачность и поворот")
               if (cur != null) {
