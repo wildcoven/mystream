@@ -217,6 +217,7 @@ jobs:
             private var sel = 0
             private var animateTabChange = false
             private var editorBitmap: Bitmap? = null
+            private var startupFailed = false
             private val widthPx by lazy { resources.displayMetrics.widthPixels }
             private fun u(v: Int) = v * widthPx / 756
 
@@ -326,12 +327,14 @@ jobs:
               val previousCrash = prefs.getString("crash", null)
               if (!previousCrash.isNullOrBlank()) {
                 prefs.edit().remove("crash").commit()
+                startupFailed = true
                 showStartupError(previousCrash)
                 return
               }
               try {
                 render()
               } catch (e: Throwable) {
+                startupFailed = true
                 val report = e.stackTraceToString().take(3500)
                 prefs.edit().putString("crash", report).commit()
                 showStartupError(report)
@@ -356,7 +359,19 @@ jobs:
                 addView(screen)
               })
             }
-            override fun onResume() { super.onResume(); invalidateScenesCache(); render() }
+            override fun onResume() {
+              super.onResume()
+              if (startupFailed) return
+              invalidateScenesCache()
+              try {
+                render()
+              } catch (e: Throwable) {
+                startupFailed = true
+                val report = e.stackTraceToString().take(3500)
+                prefs.edit().putString("crash", report).commit()
+                showStartupError(report)
+              }
+            }
             override fun onDestroy() {
               editorBitmap?.let { if (!it.isRecycled) it.recycle() }
               editorBitmap = null
