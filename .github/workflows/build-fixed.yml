@@ -126,6 +126,7 @@ jobs:
               Typeface.create(Typeface.SERIF, Typeface.BOLD), Typeface.MONOSPACE, Typeface.create("cursive", Typeface.BOLD))
           }
           var hideText = ""
+          @Volatile var cameraOverlayFrame: Bitmap? = null
           
           fun picture(l: JSONObject): Bitmap? {
             val path = l.getString("value")
@@ -209,6 +210,21 @@ jobs:
                 cv.drawText(label(l, sec), r.centerX(), r.centerY() + p.textSize / 3, p)
               }
               cv.restore()
+            }
+            cameraOverlayFrame?.let { cam ->
+              if (!cam.isRecycled && hideText.isEmpty() && cover.isEmpty()) {
+                val cw = (w * 0.24f).coerceAtLeast(120f)
+                val ch = cw * cam.height / maxOf(1, cam.width)
+                val left = w - cw - w * 0.035f
+                val top = h - ch - h * 0.06f
+                val rect = RectF(left, top, left + cw, top + ch)
+                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREAM; style = Paint.Style.STROKE; strokeWidth = maxOf(3f, w / 480f) }
+                cv.drawRoundRect(rect, w * 0.012f, w * 0.012f, border)
+                cv.save()
+                cv.clipRect(rect)
+                cv.drawBitmap(cam, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                cv.restore()
+              }
             }
             return bmp
           }
@@ -1170,6 +1186,15 @@ jobs:
                     val key = "$step|$hideText|$cur|$json|${if (hasTimer) sec else 0L}"
                     if (key != lastKey) {
                       lastKey = key
+                      val cameraFrame = if (cameraWindow != null) cameraTexture?.getBitmap(320, 420) else null
+                      if (cameraFrame != null) {
+                        val oldCameraFrame = cameraOverlayFrame
+                        cameraOverlayFrame = cameraFrame
+                        if (oldCameraFrame != null && oldCameraFrame !== cameraFrame && !oldCameraFrame.isRecycled) oldCameraFrame.recycle()
+                      } else if (cameraWindow == null) {
+                        cameraOverlayFrame?.let { if (!it.isRecycled) it.recycle() }
+                        cameraOverlayFrame = null
+                      }
                       val next = overlay(this@StreamService, w, h, sec)
                       overlayBmp = next
                       if (step >= 8 || hideText.isNotEmpty()) filter.setImage(next) else {
@@ -1195,6 +1220,8 @@ jobs:
 
             override fun onDestroy() {
               hideCameraOverlay()
+              cameraOverlayFrame?.let { if (!it.isRecycled) it.recycle() }
+              cameraOverlayFrame = null
               running = false
               player?.release(); player = null
               hideText = ""
