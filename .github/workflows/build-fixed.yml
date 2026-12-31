@@ -402,7 +402,7 @@ jobs:
               val live = StreamService.running
               val start = row().apply {
                 gravity = Gravity.CENTER
-                setBackgroundResource(if (live) R.drawable.btn_light else R.drawable.btn_dark)
+                background = if (live) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#F0C9C0"), Color.parseColor("#E58A76")); cornerRadius = u(28).toFloat() } else outlined()
                 elevation = u(5).toFloat()
               }
               val ink = if (live) DARK else CREAM
@@ -483,7 +483,7 @@ jobs:
                 val name = a.getJSONObject(n).getString("name")
                 val selected = prefs.getInt("cur", 0) == n
                 val r = root.card(154).apply {
-                  setBackgroundResource(if (selected) R.drawable.nav_active else R.drawable.card_stat)
+                  background = if (selected) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#F2EEE8"), Color.parseColor("#D9D5CF")); orientation = GradientDrawable.Orientation.LEFT_RIGHT; cornerRadius = u(24).toFloat() } else outlined()
                   elevation = if (selected) u(3).toFloat() else 0f
                 }
                 r.put(text(if (selected) "АКТИВНАЯ СЦЕНА" else "СЦЕНА " + (n + 1), 15, if (selected) DARK else Color.rgb(145, 151, 160)), -2, -2)
@@ -664,7 +664,7 @@ jobs:
                 val l = layers.getJSONObject(n)
                 val name = mapOf("text" to "Текст", "timer" to "Таймер", "count" to "Отсчёт", "image" to "Изображение")[l.getString("type")]!!
                 val selectedLayer = n == sel
-                val r = root.card(88).apply { setBackgroundResource(if (selectedLayer) R.drawable.nav_active else R.drawable.card_stat) }
+                val r = root.card(88).apply { background = if (selectedLayer) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#F2EEE8"), Color.parseColor("#D9D5CF")); orientation = GradientDrawable.Orientation.LEFT_RIGHT; cornerRadius = u(24).toFloat() } else outlined() }
                 r.put(text((if (selectedLayer) "●  " else "") + name, 22, if (selectedLayer) DARK else CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
                   setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
