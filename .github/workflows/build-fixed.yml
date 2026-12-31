@@ -1211,7 +1211,7 @@ jobs:
                       if (p2.getBoolean("small", false)) button?.text = warn else button?.text = warn + "%02d:%02d".format(sec / 60, sec % 60) + "  " + kbps + "k" + (if (muted) "  без микро" else "")
                       button?.alpha = p2.getInt("overlayAlpha", 90).coerceIn(20, 100) / 100f
                     }
-                    handler.postDelayed(this, if (step < 8) 50L else 250L)
+                    handler.postDelayed(this, if (step < 8) 50L else if (cameraWindow != null) 66L else 250L)
                   }
                 })
               } catch (e: Exception) { say("Ошибка: " + e.message); stopSelf() }
