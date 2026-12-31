@@ -412,8 +412,8 @@ jobs:
                   val on = n == tab
                   val c = row().apply { gravity = Gravity.CENTER }
                   if (on) c.setBackgroundResource(R.drawable.nav_active)
-                  c.put(icon(t.first).apply { if (on) setColorFilter(CREAM) }, u(34), u(34))
-                  c.put(text("  " + t.second, 20, if (on) CREAM else CREAM), -2, -2)
+                  c.put(icon(t.first).apply { setColorFilter(if (on) CREAM else Color.parseColor("#8292A6")) }, u(34), u(34))
+                  c.put(text("  " + t.second, 20, if (on) CREAM else Color.parseColor("#AAB6C5")), -2, -2)
                   c.setOnClickListener { if (tab != n) { tab = n; animateTabChange = true; render() } }
                   tabs.put(c, 0, u(72), 0, 1f)
                 }
@@ -439,7 +439,14 @@ jobs:
                 addView(root)
                 post { scrollTo(0, old) }
               })
-              if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(8, 8)
+              window.statusBarColor = Color.parseColor("#101927")
+              window.navigationBarColor = Color.parseColor("#101927")
+              if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.insetsController?.setSystemBarsAppearance(0, 24)
+              } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = 0
+              }
               if (animateTabChange && editing < 0) {
                 root.post {
                   for (i in 2 until root.childCount) {
@@ -604,7 +611,7 @@ jobs:
                   background = if (selected) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#29415C"), Color.parseColor("#20334A")); orientation = GradientDrawable.Orientation.LEFT_RIGHT; cornerRadius = u(24).toFloat() } else outlined()
                   elevation = if (selected) u(3).toFloat() else 0f
                 }
-                r.put(text(if (selected) "АКТИВНАЯ СЦЕНА" else "СЦЕНА " + (n + 1), 15, if (selected) DARK else Color.rgb(145, 151, 160)), -2, -2)
+                r.put(text(if (selected) "АКТИВНАЯ СЦЕНА" else "СЦЕНА " + (n + 1), 15, if (selected) CREAM else Color.parseColor("#91A0B2")), -2, -2)
                 val sceneData = a.getJSONObject(n)
                 val layerCount = sceneData.optJSONArray("layers")?.length() ?: 0
                 val coverLabel = sceneData.optString("cover").takeIf { it.isNotBlank() } ?: "Без заставки"
@@ -732,6 +739,8 @@ jobs:
                 if (cur != null && !cur.optBoolean("hidden")) {
                   val r = bounds(cur, 640, 360)
                   val cv = Canvas(b)
+                  cv.save()
+                  cv.rotate(cur.optInt("rot").toFloat(), r.centerX(), r.centerY())
                   cv.drawRect(r, framePaint)
                   fun handle(x: Float, y: Float, t: String) {
                     val cx = x.coerceIn(18f, 622f)
@@ -741,6 +750,7 @@ jobs:
                   }
                   handle(r.right, r.top, "✕")
                   handle(r.right, r.bottom, "⤡")
+                  cv.restore()
                 }
                 view.setImageBitmap(b)
               }
