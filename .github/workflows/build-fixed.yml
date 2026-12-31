@@ -671,8 +671,9 @@ jobs:
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
                     ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
-                      change {
-                        it.put(JSONObject().put("name", s.trim()).put("cover", cover).put("layers", JSONArray()))
+                      val clean = s.trim()
+                      if (clean.isNotEmpty()) change {
+                        it.put(JSONObject().put("name", clean).put("cover", cover).put("layers", JSONArray()))
                         prefs.edit().putInt("cur", it.length() - 1).apply()
                       }
                     }
