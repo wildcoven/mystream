@@ -481,8 +481,16 @@ jobs:
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
-                val r = root.card(218).apply { setBackgroundResource(R.drawable.card_stat) }
-                r.put(text((if (prefs.getInt("cur", 0) == n) "● " else "") + name, 30).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                val selected = prefs.getInt("cur", 0) == n
+                val r = root.card(154).apply {
+                  setBackgroundResource(if (selected) R.drawable.nav_active else R.drawable.card_stat)
+                  elevation = if (selected) u(3).toFloat() else 0f
+                }
+                r.put(text(if (selected) "АКТИВНАЯ СЦЕНА" else "СЦЕНА " + (n + 1), 15, if (selected) DARK else Color.rgb(145, 151, 160)), -2, -2)
+                r.put(text(name, 27, if (selected) DARK else CREAM).apply {
+                  gravity = Gravity.START
+                  typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                }, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
                   setOnClickListener {
                     menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Удалить")) { m ->
@@ -500,6 +508,11 @@ jobs:
                   }
                 }, u(70), -1)
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
+              }
+              if (a.length() == 0) {
+                val empty = root.card(112)
+                empty.put(text("Пока нет сцен. Создайте первую сцену, чтобы начать оформление эфира.", 20, Color.rgb(145, 151, 160)), -1, -2)
+                root.put(empty, u(692), u(112), 14)
               }
               root.put(text("+  Создать сцену", 28).apply {
                 background = outlined()
@@ -602,6 +615,12 @@ jobs:
                 }
               }, u(692), u(90), 20)
 
+              if (layers.length() == 0) {
+                val empty = root.card(86)
+                empty.put(text("В этой сцене пока нет источников. Добавьте изображение, текст или таймер.", 19, Color.rgb(145, 151, 160)), -1, -2)
+                root.put(empty, u(692), u(86), 14)
+              }
+              section(root, "Свойства источника", "Размер, положение, прозрачность и поворот")
               if (cur != null) {
                 fun slider(name: String, key: String, min: Int, max: Int, def: Int) {
                   val r = row()
@@ -639,13 +658,14 @@ jobs:
                     save(); render()
                   }
                 }, u(692), u(72), 10)
-                section(root, "Слои сцены", "Порядок, видимость и редактирование источников")
               }
+              section(root, "Слои сцены", "Порядок, видимость и редактирование источников")
               for (n in layers.length() - 1 downTo 0) {
                 val l = layers.getJSONObject(n)
                 val name = mapOf("text" to "Текст", "timer" to "Таймер", "count" to "Отсчёт", "image" to "Изображение")[l.getString("type")]!!
-                val r = root.card(90)
-                r.put(text((if (n == sel) "●  " else "") + name, 28).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                val selectedLayer = n == sel
+                val r = root.card(88).apply { setBackgroundResource(if (selectedLayer) R.drawable.nav_active else R.drawable.card_stat) }
+                r.put(text((if (selectedLayer) "●  " else "") + name, 22, if (selectedLayer) DARK else CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
                   setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
                 }, u(120), -1)
