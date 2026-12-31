@@ -604,10 +604,18 @@ jobs:
                   elevation = if (selected) u(3).toFloat() else 0f
                 }
                 r.put(text(if (selected) "АКТИВНАЯ СЦЕНА" else "СЦЕНА " + (n + 1), 15, if (selected) DARK else Color.rgb(145, 151, 160)), -2, -2)
-                r.put(text(name, 27, if (selected) DARK else CREAM).apply {
+                val sceneData = a.getJSONObject(n)
+                val layerCount = sceneData.optJSONArray("layers")?.length() ?: 0
+                val coverLabel = sceneData.optString("cover").takeIf { it.isNotBlank() } ?: "Без заставки"
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+                info.put(text(name, 27, if (selected) DARK else CREAM).apply {
                   gravity = Gravity.START
                   typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                }, 0, -2, 0, 1f)
+                }, -1, u(38))
+                info.put(text("$layerCount источников  ·  $coverLabel", 16, if (selected) Color.parseColor("#DCE6F2") else Color.parseColor("#8996A6")).apply {
+                  gravity = Gravity.START
+                }, -1, u(26), 3)
+                r.put(info, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
                   setOnClickListener {
                     menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Переместить выше", "Переместить ниже", "Удалить")) { m ->
@@ -874,7 +882,8 @@ jobs:
                   } else outlined()
                   elevation = if (selectedLayer) u(3).toFloat() else u(1).toFloat()
                 }
-                r.put(text((if (selectedLayer) "●  " else "") + name, 22, if (selectedLayer) DARK else CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+                val layerTitle = l.optString("name").ifBlank { name }
+                r.put(text((if (selectedLayer) "●  " else "") + layerTitle, 22, if (selectedLayer) DARK else CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
                   setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
                 }, u(120), -1)
@@ -886,6 +895,12 @@ jobs:
                 }
                 r.put(text("▲", 30).apply { setOnClickListener { move(n + 1) } }, u(60), -1)
                 r.put(text("▼", 30).apply { setOnClickListener { move(n - 1) } }, u(60), -1)
+                r.put(text("Aa", 22).apply { setOnClickListener {
+                  ask("Название слоя", l.optString("name", name)) { value ->
+                    val clean = value.trim()
+                    if (clean.isNotEmpty()) { l.put("name", clean); save(); render() }
+                  }
+                } }, u(54), -1)
                 r.put(text("✎", 28).apply { setOnClickListener {
                   sel = n
                   when (l.getString("type")) {
