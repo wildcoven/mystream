@@ -320,14 +320,41 @@ jobs:
               super.onCreate(b)
               val old = Thread.getDefaultUncaughtExceptionHandler()
               Thread.setDefaultUncaughtExceptionHandler { t, e ->
-                prefs.edit().putString("crash", e.stackTraceToString().take(900)).commit()
+                prefs.edit().putString("crash", e.stackTraceToString().take(3500)).commit()
                 old?.uncaughtException(t, e)
               }
-              render()
-              prefs.getString("crash", null)?.let { report ->
-                prefs.edit().remove("crash").apply()
-                popup("Был вылет: сделайте скриншот") { c, _ -> c.put(text(report, 18), -1, -2, 16) }
+              val previousCrash = prefs.getString("crash", null)
+              if (!previousCrash.isNullOrBlank()) {
+                prefs.edit().remove("crash").commit()
+                showStartupError(previousCrash)
+                return
               }
+              try {
+                render()
+              } catch (e: Throwable) {
+                val report = e.stackTraceToString().take(3500)
+                prefs.edit().putString("crash", report).commit()
+                showStartupError(report)
+              }
+            }
+
+            private fun showStartupError(report: String) {
+              val message = TextView(this).apply {
+                text = "ОШИБКА ЗАПУСКА WVN STREAM\\n\\n$report"
+                textSize = 14f
+                setTextColor(Color.parseColor("#EBE8E3"))
+                setPadding(u(20), u(24), u(20), u(24))
+              }
+              val screen = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Color.parseColor("#242C39"))
+                setPadding(u(18), u(24), u(18), u(24))
+                addView(message, LinearLayout.LayoutParams(-1, -2))
+              }
+              setContentView(ScrollView(this).apply {
+                setBackgroundColor(Color.parseColor("#242C39"))
+                addView(screen)
+              })
             }
             override fun onResume() { super.onResume(); invalidateScenesCache(); render() }
             override fun onDestroy() {
