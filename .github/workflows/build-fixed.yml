@@ -368,7 +368,15 @@ jobs:
                 when (tab) { 0 -> play(root); 1 -> list(root); else -> settings(root) }
               }
               val old = findViewById<ScrollView>(7)?.scrollY ?: 0
-              setContentView(ScrollView(this).apply { id = 7; setBackgroundColor(Color.parseColor("#F7F6F4")); addView(root); post { scrollTo(0, old) } })
+              setContentView(ScrollView(this).apply {
+                id = 7
+                setBackgroundColor(Color.parseColor("#ECEFF3"))
+                isFillViewport = true
+                clipToPadding = false
+                setPadding(0, 0, 0, u(18))
+                addView(root)
+                post { scrollTo(0, old) }
+              })
               if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(8, 8)
               if (animateTabChange && editing < 0) {
                 root.post {
@@ -542,8 +550,14 @@ jobs:
                 empty.put(text("Пока нет сцен. Создайте первую сцену, чтобы начать оформление эфира.", 20, Color.rgb(145, 151, 160)), -1, -2)
                 root.put(empty, u(692), u(112), 14)
               }
-              root.put(text("+  Создать сцену", 28).apply {
-                background = outlined()
+              root.put(text("+  Создать сцену", 25).apply {
+                background = GradientDrawable().apply {
+                  colors = intArrayOf(Color.parseColor("#344254"), Color.parseColor("#202A37"))
+                  orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                  cornerRadius = u(20).toFloat()
+                  setStroke(u(2), Color.parseColor("#718096"))
+                }
+                elevation = u(3).toFloat()
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
@@ -562,9 +576,21 @@ jobs:
               sel = sel.coerceIn(0, maxOf(0, layers.length() - 1))
               val cur = layers.optJSONObject(sel)
               fun save() = saveScenes(all)
-              val editorHead = root.card(84)
-              editorHead.put(text("←", 36, CREAM), u(54), -2)
-              editorHead.put(text(scene.getString("name"), 27, CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
+              val editorHead = root.card(92).apply {
+                background = GradientDrawable().apply {
+                  colors = intArrayOf(Color.parseColor("#344254"), Color.parseColor("#202A37"))
+                  orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                  cornerRadius = u(24).toFloat()
+                  setStroke(u(2), Color.parseColor("#64758A"))
+                }
+                elevation = u(4).toFloat()
+              }
+              editorHead.put(text("‹", 48, CREAM), u(58), -2)
+              editorHead.put(text(scene.getString("name"), 25, CREAM).apply {
+                gravity = Gravity.START
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+              }, 0, -2, 0, 1f)
+              editorHead.put(text("ГОТОВО", 15, Color.parseColor("#C8D1DC")), u(90), -2)
               editorHead.setOnClickListener { editing = -1; render() }
               root.put(editorHead, u(692), u(84), 18)
               section(root, "Предпросмотр сцены", "Перемещайте и масштабируйте выбранный источник")
@@ -635,8 +661,14 @@ jobs:
               draw()
               root.put(view, u(692), u(389), 30)
 
-              root.put(text("+  Добавить источник", 26).apply {
-                background = outlined()
+              root.put(text("+  Добавить источник", 24).apply {
+                background = GradientDrawable().apply {
+                  colors = intArrayOf(Color.parseColor("#344254"), Color.parseColor("#202A37"))
+                  orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                  cornerRadius = u(20).toFloat()
+                  setStroke(u(2), Color.parseColor("#718096"))
+                }
+                elevation = u(3).toFloat()
                 setOnClickListener {
                   menu("Добавить источник", listOf("Изображение", "Текст", "Таймер", "Обратный отсчёт")) {
                     sel = layers.length()
@@ -656,12 +688,22 @@ jobs:
               section(root, "Свойства источника", "Размер, положение, прозрачность и поворот")
               if (cur != null) {
                 fun slider(name: String, key: String, min: Int, max: Int, def: Int) {
-                  val r = row()
-                  val value = text(cur.optInt(key, def).toString(), 22, DARK)
+                  val r = row().apply {
+                    background = GradientDrawable().apply {
+                      setColor(Color.parseColor("#F8F9FB"))
+                      cornerRadius = u(18).toFloat()
+                      setStroke(u(1), Color.parseColor("#D7DDE5"))
+                    }
+                    setPadding(u(18), u(8), u(18), u(8))
+                    elevation = u(1).toFloat()
+                  }
+                  val value = text(cur.optInt(key, def).toString(), 21, DARK).apply {
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                  }
                   r.put(text(name, 22, DARK).apply { gravity = Gravity.START }, u(200), -2)
                   r.put(SeekBar(this).apply {
                     this.max = max - min; progress = cur.optInt(key, def) - min
-                    progressDrawable.setTint(DARK); thumb.setTint(DARK)
+                    progressDrawable.setTint(Color.parseColor("#52647A")); thumb.setTint(Color.parseColor("#242C39"))
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                       override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) {
                         if (user) { cur.put(key, p + min); value.text = (p + min).toString(); draw() }
@@ -677,15 +719,28 @@ jobs:
                 val pos = row()
                 listOf("↖" to (15 to 15), "↗" to (85 to 15), "Центр" to (50 to 50), "↙" to (15 to 85), "↘" to (85 to 85)).forEach { (t, p) ->
                   pos.addView(text(t, 26).apply {
-                    background = box(DARK); setOnClickListener { cur.put("x", p.first).put("y", p.second); save(); draw() }
+                    background = GradientDrawable().apply {
+                      colors = intArrayOf(Color.parseColor("#344254"), Color.parseColor("#202A37"))
+                      orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                      cornerRadius = u(16).toFloat()
+                      setStroke(u(1), Color.parseColor("#64758A"))
+                    }
+                    elevation = u(2).toFloat()
+                    setOnClickListener { cur.put("x", p.first).put("y", p.second); save(); draw() }
                   }, LinearLayout.LayoutParams(0, u(72), 1f).apply { setMargins(u(5), 0, u(5), 0) })
                 }
                 root.put(pos, u(692), -2, 10)
                 slider("Прозрачность", "alpha", 0, 100, 100)
                 slider("Поворот", "rot", -180, 180, 0)
                 val image = cur.getString("type") == "image"
-                root.put(text(if (!image) "Сменить шрифт" else if (cur.optBoolean("chroma")) "Зелёный фон: убран" else "Убрать зелёный фон", 26).apply {
-                  background = box(DARK)
+                root.put(text(if (!image) "Сменить шрифт" else if (cur.optBoolean("chroma")) "Зелёный фон: убран" else "Убрать зелёный фон", 23).apply {
+                  background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.parseColor("#344254"), Color.parseColor("#202A37"))
+                    orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                    cornerRadius = u(18).toFloat()
+                    setStroke(u(1), Color.parseColor("#64758A"))
+                  }
+                  elevation = u(2).toFloat()
                   setOnClickListener {
                     if (image) cur.put("chroma", !cur.optBoolean("chroma")) else cur.put("font", (cur.optInt("font") + 1) % fonts.size)
                     save(); render()
@@ -697,7 +752,15 @@ jobs:
                 val l = layers.getJSONObject(n)
                 val name = mapOf("text" to "Текст", "timer" to "Таймер", "count" to "Отсчёт", "image" to "Изображение")[l.getString("type")]!!
                 val selectedLayer = n == sel
-                val r = root.card(88).apply { background = if (selectedLayer) GradientDrawable().apply { colors = intArrayOf(Color.parseColor("#F2EEE8"), Color.parseColor("#D9D5CF")); orientation = GradientDrawable.Orientation.LEFT_RIGHT; cornerRadius = u(24).toFloat() } else outlined() }
+                val r = root.card(92).apply {
+                  background = if (selectedLayer) GradientDrawable().apply {
+                    colors = intArrayOf(Color.parseColor("#F2EEE8"), Color.parseColor("#D9D5CF"))
+                    orientation = GradientDrawable.Orientation.LEFT_RIGHT
+                    cornerRadius = u(22).toFloat()
+                    setStroke(u(2), Color.parseColor("#C8C2B9"))
+                  } else outlined()
+                  elevation = if (selectedLayer) u(3).toFloat() else u(1).toFloat()
+                }
                 r.put(text((if (selectedLayer) "●  " else "") + name, 22, if (selectedLayer) DARK else CREAM).apply { gravity = Gravity.START }, 0, -2, 0, 1f)
                 r.put(text(if (l.optBoolean("hidden")) "скрыт" else "виден", 24).apply {
                   setOnClickListener { l.put("hidden", !l.optBoolean("hidden")); save(); render() }
