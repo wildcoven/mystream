@@ -613,7 +613,7 @@ jobs:
               }
               val testRow = row()
               val testText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-              testText.put(text("Тестовый эфир", 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create(FONT_OPEN_SANS, Typeface.MEDIUM) }, -1, u(30))
+              testText.put(text("Тестовый эфир", 20, CREAM).apply { gravity = Gravity.START; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }, -1, u(30))
               testText.put(text("Проверка без зрителей", 16, muted).apply { gravity = Gravity.START }, -1, u(25), 2)
               testRow.put(testText, 0, u(58), 0, 1f)
               val testSwitch = Switch(this).apply {
