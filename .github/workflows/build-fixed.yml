@@ -610,17 +610,46 @@ jobs:
                 }, 0, -2, 0, 1f)
                 r.put(text("⋮", 50).apply {
                   setOnClickListener {
-                    menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Удалить")) { m ->
+                    menu(name, listOf("Редактировать", "Дублировать сцену", "Переименовать", "Переместить выше", "Переместить ниже", "Удалить")) { m ->
                       if (m == 0) { editing = n; prefs.edit().putInt("cur", n).apply(); render() }
                       else if (m == 1) {
                         change { arr ->
                           val copy = JSONObject(arr.getJSONObject(n).toString())
                           copy.put("name", name + " — копия")
                           arr.put(copy)
+                          prefs.edit().putInt("cur", arr.length() - 1).apply()
                         }
                       }
-                      else if (m == 2) ask("Название", name) { s -> change { it.getJSONObject(n).put("name", s) } }
-                      else if (a.length() > 1) { prefs.edit().putInt("cur", 0).apply(); change { it.remove(n) } }
+                      else if (m == 2) ask("Название", name) { s ->
+                        val clean = s.trim()
+                        if (clean.isNotEmpty()) change { it.getJSONObject(n).put("name", clean) }
+                      }
+                      else if (m == 3 && n > 0) change { arr ->
+                        val current = arr.getJSONObject(n)
+                        val previous = arr.getJSONObject(n - 1)
+                        arr.put(n - 1, current).put(n, previous)
+                        val active = prefs.getInt("cur", 0)
+                        if (active == n) prefs.edit().putInt("cur", n - 1).apply()
+                        else if (active == n - 1) prefs.edit().putInt("cur", n).apply()
+                      }
+                      else if (m == 4 && n < a.length() - 1) change { arr ->
+                        val current = arr.getJSONObject(n)
+                        val next = arr.getJSONObject(n + 1)
+                        arr.put(n + 1, current).put(n, next)
+                        val active = prefs.getInt("cur", 0)
+                        if (active == n) prefs.edit().putInt("cur", n + 1).apply()
+                        else if (active == n + 1) prefs.edit().putInt("cur", n).apply()
+                      }
+                      else if (m == 5 && a.length() > 1) change { arr ->
+                        val active = prefs.getInt("cur", 0)
+                        arr.remove(n)
+                        val nextActive = when {
+                          active > n -> active - 1
+                          active == n -> minOf(n, arr.length() - 1)
+                          else -> active
+                        }
+                        prefs.edit().putInt("cur", nextActive).apply()
+                      }
                     }
                   }
                 }, u(70), -1)
@@ -642,7 +671,10 @@ jobs:
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
                     ask("Название", if (m == 0) "Сцена ${a.length() + 1}" else cover) { s ->
-                      change { it.put(JSONObject().put("name", s).put("cover", cover).put("layers", JSONArray())) }
+                      change {
+                        it.put(JSONObject().put("name", s.trim()).put("cover", cover).put("layers", JSONArray()))
+                        prefs.edit().putInt("cur", it.length() - 1).apply()
+                      }
                     }
                   }
                 }
