@@ -220,7 +220,18 @@ jobs:
             private val widthPx by lazy { resources.displayMetrics.widthPixels }
             private fun u(v: Int) = v * widthPx / 756
 
-            private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(34).toFloat() }
+            private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = u(26).toFloat() }
+            private fun outlined(color: Int = DARK) = GradientDrawable().apply {
+              setColor(color); cornerRadius = u(26).toFloat(); setStroke(u(2), Color.parseColor("#465365"))
+            }
+            private fun section(root: LinearLayout, title: String, subtitle: String = "") {
+              root.put(text(title.uppercase(), 19, Color.parseColor("#7A818B")).apply {
+                gravity = Gravity.START; typeface = Typeface.create("sans-serif", Typeface.BOLD); letterSpacing = 0.08f
+              }, u(692), u(30), 28)
+              if (subtitle.isNotEmpty()) root.put(text(subtitle, 17, Color.parseColor("#7A818B")).apply {
+                gravity = Gravity.START
+              }, u(692), u(28), 2)
+            }
 
             private fun text(t: String, px: Int = 24, c: Int = CREAM) = TextView(this).apply {
               text = t; setTextColor(c); setTextSize(0, u(px).toFloat()); gravity = Gravity.CENTER
@@ -236,7 +247,7 @@ jobs:
               val d = android.app.Dialog(this)
               d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
               val c = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; background = box(DARK); setPadding(u(32), u(32), u(32), u(24))
+                orientation = LinearLayout.VERTICAL; background = outlined(); setPadding(u(30), u(30), u(30), u(26))
               }
               c.put(text(title, 36).apply { typeface = Typeface.DEFAULT_BOLD }, -1, -2)
               fill(c, d)
@@ -302,8 +313,8 @@ jobs:
             private fun render() {
               val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, u(34), 0, u(48)) }
               if (editing >= 0) editor(root) else {
-                val head = row()
-                head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(90), u(90))
+                val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                head.put(icon(R.drawable.logo_w).apply { setColorFilter(DARK) }, u(82), u(82))
                 head.put(View(this), 0, 1, 0, 1f)
                 head.put(text(if (StreamService.running) "●  LIVE" else "●  OFFLINE", 20).apply { setBackgroundResource(R.drawable.badge) }, u(180), u(51))
                 root.put(head, u(692), -2)
@@ -380,6 +391,7 @@ jobs:
               val start = row().apply {
                 gravity = Gravity.CENTER
                 setBackgroundResource(if (live) R.drawable.btn_light else R.drawable.btn_dark)
+                elevation = u(5).toFloat()
               }
               val ink = if (live) DARK else CREAM
               start.put(icon(if (live) R.drawable.ic_stop else R.drawable.ic_play).apply { setColorFilter(ink) }, u(48), u(48))
@@ -390,7 +402,7 @@ jobs:
                 else if (prefs.getString("key", "").isNullOrEmpty()) Toast.makeText(this@MainActivity, "Введите ключ", Toast.LENGTH_SHORT).show()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
               }
-              root.put(text("НАСТРОЙКИ", 24, DARK), -2, -2, 40)
+              section(root, "Параметры трансляции", "Качество изображения, звук и сохранение эфира")
               fun choice(ic: Int, name: String, key: String, items: List<String>, def: Int) {
                 val r = root.card()
                 r.put(icon(ic), u(40), u(40))
@@ -434,7 +446,8 @@ jobs:
               }
               volume(R.drawable.ic_mic, "Громкость микрофона", "mic")
               volume(R.drawable.ic_volume, "Громкость игры", "game")
-              val k = root.card()
+              section(root, "Подключение", "Ключ трансляции хранится только на устройстве")
+              val k = root.card(82)
               k.put(icon(R.drawable.ic_key), u(40), u(40))
               k.put(EditText(this).apply {
                 hint = "КЛЮЧ ТРАНСЛЯЦИИ TWITCH"; setHintTextColor(Color.GRAY); setTextColor(CREAM); background = null
@@ -449,7 +462,7 @@ jobs:
             }
 
             private fun list(root: LinearLayout) {
-              root.put(text("СЦЕНЫ", 26, DARK), -2, -2, 40)
+              section(root, "Сцены", "Выберите сцену или откройте меню управления")
               val a = scenes(this)
               for (n in 0 until a.length()) {
                 val name = a.getJSONObject(n).getString("name")
@@ -473,8 +486,8 @@ jobs:
                 }, u(70), -1)
                 r.setOnClickListener { prefs.edit().putInt("cur", n).apply(); render() }
               }
-              root.put(text("+  Новая сцена", 30).apply {
-                background = box(DARK)
+              root.put(text("+  Создать сцену", 28).apply {
+                background = outlined()
                 setOnClickListener {
                   menu("Новая сцена", listOf("Пустая", "Скоро начнём", "Перерыв")) { m ->
                     val cover = listOf("", "Скоро начнём", "Перерыв")[m]
@@ -556,8 +569,8 @@ jobs:
               draw()
               root.put(view, u(692), u(389), 30)
 
-              root.put(text("+  Добавить источник", 28).apply {
-                background = box(DARK)
+              root.put(text("+  Добавить источник", 26).apply {
+                background = outlined()
                 setOnClickListener {
                   menu("Добавить источник", listOf("Изображение", "Текст", "Таймер", "Обратный отсчёт")) {
                     sel = layers.length()
@@ -606,7 +619,7 @@ jobs:
                     save(); render()
                   }
                 }, u(692), u(72), 10)
-                root.put(text("Слои", 26, DARK), -2, -2, 20)
+                section(root, "Слои сцены", "Порядок, видимость и редактирование источников")
               }
               for (n in layers.length() - 1 downTo 0) {
                 val l = layers.getJSONObject(n)
